@@ -767,23 +767,6 @@
                 }
                 return types;
             }
-
-            static compileFormula(expr, columns) {
-                expr = expr.trim();
-                if (!expr) return null;
-                const tokens = expr.match(/[\p{L}_$][\p{L}\p{N}_$]*|\d+\.?\d*|\*\*|[+\-*\/%()]/gu) || [];
-                if (tokens.join('') !== expr.replace(/\s+/g, '')) return null;  // запрещённые символы
-                const js = [];
-                for (const t of tokens) {
-                    if (/^[\p{L}_$]/u.test(t)) {
-                        if (!columns.includes(t)) return null;                  // неизвестная колонка
-                        js.push('num(' + t + ')');
-                    } else js.push(t);
-                }
-                const code = js.join(' ');
-                try { new Function('num', 'return ' + code); } catch (e) { return null; } // только проверка синтаксиса
-                return code;
-            }
         }
 
         // Текстовый редактор для редактирования ячеек
@@ -1241,14 +1224,6 @@
                     this.toggleFilter();
                 };
 
-                let addColumnBtn = document.createElement('button');
-                addColumnBtn.innerHTML = '<i>ctrl</i>+Extend <b>js</b>';
-                addColumnBtn.className = 'filter-add';
-                this.div.appendChild(addColumnBtn);
-                addColumnBtn.onclick = (e) => {
-                    this.addLine(this.genColumnPlaceholder(), 'Column:');
-                };
-
                 let genColumnBtn = document.createElement('button');
                 genColumnBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
                 genColumnBtn.className = 'filter-add';
@@ -1331,47 +1306,12 @@
             }
 
             getComputedColumns() {
-                let code = '';
-                let newVars = new Set();
-                let ok = true;
-
-                for (let filter of this.filters) {
-                    const filterStr = filter.input.value.trim();
-                    filter.title.innerText = 'Column:';
-                    if (!filterStr) continue;
-
-                    const newVar = this.getNewVariableName(filterStr);
-                    const js = newVar && CSVParser.compileFormula(
-                        filterStr.slice(filterStr.indexOf('=') + 1),
-                        this.availableFields
-                    );
-
-                    if (!js) { ok = false; continue; }
-
-                    filter.title.innerText = newVar + ':';
-                    newVars.add(newVar);
-                    code += newVar + ' = ' + js + ';\n';
-                }
-
-                return { code, newVars: Array.from(newVars), ok };
+                return { code: '', newVars: [], ok: true };
             }
 
             refilter() {
                 let wildcardFilter = this.filterLine.input.value;
-                let {code, newVars, ok} = this.getComputedColumns();
-                return this.onFilterListChange(wildcardFilter, code, newVars) && ok;
-            }
-
-            getNewVariableName(filterStr) {
-                let eqInd = filterStr.indexOf('=');
-                if (eqInd !== -1) {
-                    if (filterStr[eqInd + 1] !== '=') {
-                        let name = filterStr.substr(0, eqInd).trim();
-                        if (/^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(name)) {
-                            return name;
-                        }
-                    }
-                }
+                return this.onFilterListChange(wildcardFilter);
             }
 
             setAutocompleteList(arr) {
@@ -1379,57 +1319,6 @@
                 for (let filter of this.filters) {
                     filter.setAutocompleteList(arr);
                 }
-            }
-
-            genFilterPlaceholder() {
-                let fields = this.availableFields;
-                if (fields.length === 0) fields = ['Area', 'Bids', 'Count', 'Quality', 'Items'];
-
-                let text = '';
-
-                function rnd() {
-                    return arguments[Math.floor(Math.random() * arguments.length)];
-                };
-
-                for (let i = 0; i < rnd(1, 2, 3, 5); i++) {
-                    if (rnd(true, false)) {
-                        let field = rnd(...fields);
-                        let op = rnd('==("', '!=("', '.includes("');
-                        let val = rnd(field.toLowerCase().substr(0, 2), 'text', 'str');
-                        text += field + op + val + '")';
-                    } else {
-                        let field = rnd(...fields);
-                        let op = rnd('==', '!=', '>', '<', '>=', '<=');
-                        let val = (Math.random() * 100).toFixed(rnd(0, 0, 2));
-                        text += field + op + val;
-                    }
-                    text += rnd(' && ', ' || ');
-                }
-                return text.substr(0, text.length - 4);
-            }
-
-            genColumnPlaceholder() {
-                let fields = this.availableFields;
-                if (fields.length === 0) fields = ['Area', 'Bids', 'Count', 'Quality', 'Items'];
-
-                function rnd() {
-                    return arguments[Math.floor(Math.random() * arguments.length)];
-                };
-
-                let name = rnd('Total', 'NewColumn', ...fields.map(name => name + (this.filters.length + 1)));
-
-                let text = name + ' = ';
-
-                let dot = rnd(0, 0, 2);
-
-                for (let i = 0; i < rnd(1, 2, 3, 5); i++) {
-                    let field = rnd(...fields);
-                    let op = rnd('*', '/', '*', '/', '**', '%');
-                    let val = (Math.random() * 100).toFixed(dot);
-                    text += field + op + val;
-                    text += rnd(' + ', ' - ');
-                }
-                return text.substr(0, text.length - 3);
             }
 
             applyWildcardFilter(lines, filterStr) {
@@ -2185,8 +2074,8 @@
                     this.applyTextChanges(changes);
                 };
 
-                this.filterList.onFilterListChange = (newFilter, newColumnsCode, newVars) => {
-                    return this.applyFilter(newFilter, newColumnsCode, newVars);
+                this.filterList.onFilterListChange = (newFilter) => {
+                    return this.applyFilter(newFilter);
                 };
 
                 this.columnSelector.onMergeTables = (mergeData) => {
@@ -2373,7 +2262,7 @@
 
             handleKeyDown(e) {
                 // Ctrl+A / Cmd+A: Выделить все строки и открыть редактор
-                // НЕ срабатывает, если в фокусе поле ввода фильтра/extend
+                // НЕ срабатывает, если в фокусе поле ввода фильтра
                 if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') {
                     const activeEl = document.activeElement;
                     const isFilterFocused = activeEl && activeEl.classList.contains('filter-input');
@@ -2394,12 +2283,6 @@
                     this.filterList.toggleFilter();
                 }
 
-                if (e.ctrlKey && e.code === 'KeyE') {
-                    e.preventDefault();
-                    this.textEditor.hide();
-                    this.filterList.addLine(this.filterList.genColumnPlaceholder());
-                }
-
                 if (e.code === 'Escape') {
                     this.textEditor.hide();
                     this.filterList.hide();
@@ -2410,9 +2293,6 @@
                 if (!changes) return;
 
                 const { editStart, editEnd } = this.textEditor;
-                let {newVars, code} = this.filterList.getComputedColumns();
-                
-                // Сколько строк мы удаляем (весь выделенный диапазон)
                 const deleteCount = editEnd - editStart + 1;
                 const rowsToInsert = [];
                 
@@ -2420,7 +2300,6 @@
                     let editedLine = changes[i];
                     const sourceIndex = editStart + i;
                     
-                    // Восстанавливаем скрытые колонки из оригинальной строки, которую перезаписываем
                     if (sourceIndex < this.lines.length) {
                         let originalLine = this.lines[sourceIndex];
                         for (let j = 0; j < originalLine.length; j++) {
@@ -2430,22 +2309,9 @@
                         }
                     }
                     
-                    // Очистка заголовка от вычисляемых колонок (только если редактируем саму 0-ю строку)
-                    if (editStart === 0 && i === 0) {
-                        while (editedLine.length > 0) {
-                            let field = editedLine[editedLine.length - 1];
-                            if (newVars.includes(field)) {
-                                editedLine.pop();
-                            } else {
-                                break;
-                            }
-                        }
-                    }
-                    
                     rowsToInsert.push(editedLine);
                 }
 
-                // МАГИЯ: Удаляем 'deleteCount' строк начиная с 'editStart' и вставляем новые
                 this.lines.splice(editStart, deleteCount, ...rowsToInsert);
 
                 this.types = CSVParser.parseTypes(this.lines);
@@ -2454,30 +2320,13 @@
                 this.columnSelector.setColumns(this.lines[0]);
             }
 
-            applyFilter(newFilter, newColumnsCode, newVars) {
+            applyFilter(newFilter) {
                 let lines = this.lines,
                     types = this.types,
-                    indexMap,
-                    isValid = true;
-
-                if (newColumnsCode) {
-                    let code = this.getFilterCode(newColumnsCode, newVars);
-                    try {
-                        let modifier = new Function(code)();
-                        lines = modifier(this.lines);
-                        types = CSVParser.parseTypes(lines);
-                    } catch (e) {
-                        console.error(code);
-                        console.error(e);
-                        isValid = false;
-                    }
-                }
+                    indexMap;
 
                 if (newFilter) {
-                    // !!! ВАЖНО: Создаем карту соответствия !!!
-                    // Для этого нам нужно знать, какие ИСХОДНЫЕ индексы прошли фильтр.
                     let result = this.filterList.applyWildcardFilter(lines, newFilter);
-
                     lines = result.lines;
                     indexMap = result.indexMap;
                 }
@@ -2486,36 +2335,12 @@
                     this.filterList.setFilteredCount(lines.length - 1);
                     this.tableView.setLines(lines, types, indexMap);
                     this.columnSelector.setColumns(lines[0]);
-                    return isValid;
+                    return true;
                 }
 
                 this.filterList.setFilteredCount(-1);
                 this.columnSelector.setColumns(this.lines[0]);
                 return true;
-            }
-
-            getFilterCode(userCode, newColumns) {
-                if (!this.lines) return;
-
-                let names = [...this.lines[0]].map(n => String(n).trim());
-                if (newColumns) for (let name of newColumns) names.push(name);
-
-                return `
-            return function processTable(table) {
-                "use strict";
-                const num = v => {
-                    v = String(v ?? '');
-                    if (v.startsWith('"') && v.endsWith('"')) v = v.slice(1, -1).replace(/""/g, '"');
-                    return parseFloat(v) || 0;
-                };
-                let newTable = [[${names.map(name => '"' + name + '"').join(',')}]];
-                for (let i = 1; i < table.length; i++) {
-                    let [${names.join(',')}] = table[i];
-                    ${userCode}
-                    newTable.push([${names.join(',')}]);
-                }
-                return newTable;
-            }`;
             }
 
             mergeTables(mergeData) {
@@ -2560,6 +2385,67 @@
 
         // Инициализация приложения
         let app = new CSVApp(document.querySelector('.main-container'));
+
+        window.notxl = function(fn) {
+            function unquote (v) {
+                v = String(v ?? '');
+                return v.length >= 2 && v[0] === '"' && v[v.length-1] === '"'
+                    ? v.slice(1,-1).replace(/""/g, '"') : v;
+            }
+
+            function quote(v) {
+                v = String(v ?? '');
+                return /[,"\t;|\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
+            };
+
+            const lines = app.lines;
+            const header = lines[0].map(h => String(h).trim());
+            const out = [];
+
+            try {
+                for (let i = 1; i < lines.length; i++) {
+                    const obj = {};
+                    for (let j = 0; j < header.length; j++) obj[header[j]] = unquote(lines[i][j]);
+
+                    const ret = fn(obj, i);
+                    if (ret === null) continue; // удалить строку
+                    if (Array.isArray(ret)) { for (const r of ret) out.push(r); continue; } // 1 -> несколько
+                    if (ret && typeof ret === 'object') { out.push(ret); continue; } // заменить строку
+                    out.push(obj);
+                }
+            } catch (e) {
+                console.error('notxl: не применено, ошибка в колбэке', e);
+                return;
+            }
+
+            // заголовок: старые колонки по порядку + новые в конце, удалённые везде — выпадают
+            const present = new Set();
+            for (const o of out) if (o) for (const k of Object.keys(o)) present.add(k);
+
+            const newHeader = [];
+            const added = new Set();
+            for (const h of header) if (present.has(h)) { newHeader.push(h); added.add(h); }
+            for (const o of out) {
+                if (!o) continue;
+                for (const k of Object.keys(o)) if (!added.has(k)) { added.add(k); newHeader.push(k); }
+            }
+
+            const newLines = [newHeader];
+            for (const o of out) {
+                const row = o || {};
+                newLines.push(newHeader.map(k => quote(row[k])));
+            }
+
+            app.lines = newLines;
+
+            app.types = CSVParser.parseTypes(app.lines);
+            app.autoDetectTextColumns();
+            app.filterList.refilter();
+            app.filterList.setAutocompleteList(app.lines[0]);
+            app.columnSelector.setColumns(app.lines[0]);
+        };
+
+        console.log('notxl(line => { new line })  —  line это объект строк');
 
     </script>
 </body>
