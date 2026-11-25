@@ -8,8 +8,6 @@
             margin: 0;
         }
         .main-container {
-            margin: 0;
-            padding: 0;
             width: 100vw;
             height: 100vh;
             overflow-y: hidden;
@@ -22,36 +20,37 @@
             top: 0;
         }
         .virtual-area {
-            padding-left: 100px;
-            padding-bottom: 100px;
-            min-width: calc(100% - 100px);
-            min-height: calc(100% - 100px);
-        }
-        .tableview-canvas {
-            backface-visibility: hidden;
-            transform: translateZ(0);
-            pointer-events: none; 
+            position: relative;
+            min-width: 100%;
+            min-height: 100%;
         }
         .text-editor {
             position: absolute;
+            display: block;
             left: 0;
-            border: none;
+            margin: 0;
+            padding: 1px 8px;
+            border: 0;
+            border-radius: 0;
             overflow: hidden;
             white-space: pre;
+            overflow-wrap: normal;
             resize: none;
-            background: rgb(255, 238, 170);
+            background: #fff;
+            color: #20252b;
             outline: none;
             font-family: monospace;
-            min-width: 50%;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            box-shadow: none;
+            tab-size: 4;
+            background-image: linear-gradient(0deg, #fff 50%, #f8faff 50%);
+            background-size: 1000px 64px;
         }
         .filter-list {
             position: fixed;
             bottom: 0;
-            padding: 1px;
+            padding: 15px;
             box-sizing: border-box;
             width: 100%;
-            padding: 15px;
             pointer-events: none;
         }
         .filter-line {
@@ -236,22 +235,8 @@
         .cancel-button {
             background: #eee;
         }
-        .text-editor-toggle {
-            outline: none;
-            position: absolute;
-            top: $;
-            left: 0;
-            font-family: monospace;
-            font-size: 8px;
-            padding: 1px;
-            background: #eee;
-            border: 1px solid #ccc;
-            border: none;
-            z-index: 10;
-            overflow: hidden;
-        }
         ::selection {
-            background: #aef;
+            background: #d2dbeb;
         }
         .generate-dialog .merge-dialog-content { max-height: 90vh; overflow-y: auto; }
         .generate-row { display: flex; margin-bottom: 1px; }
@@ -274,40 +259,20 @@
         .generate-status.ok { color: #3a3; }
         .generate-status.err { color: #fb3636; }
         select.generate-input { cursor: pointer; }
+        .sel-badge {
+            position: fixed; left: 20px; bottom: 18px; z-index: 1000;
+            font-family: monospace; font-size: 12px; color: #20252b;
+            background: #fa6; padding: 5px 10px; border-radius: 3px;
+            box-shadow: 0 2px 10px rgba(0,0,0,.15); pointer-events: none;
+            opacity: 0; transition: opacity .12s;
+        }
+        .sel-badge.on { opacity: 1; }
     </style>
 </head>
 <body>
     <div class="main-container"></div>
+    <script src="text-editor.js"></script>
     <script>
-        // Конфигурационные константы
-        const CONSTANTS = {
-            COLORS: {
-                'null or empty string object': 'gray',
-                'basic string object': 'black',
-                'javascript object': 'green',
-                'unif resource l': 'navy',
-                'datetime': 'green',
-                'float': 'blue',
-                'int': 'navy',
-                'hx': 'green',
-                'bool': 'red'
-            },
-            WIDTHS: {
-                'null or empty string object': 3,
-                'basic string object': 6,
-                'javascript object': 10,
-                'unif resource l': 10,
-                'datetime': 6,
-                'float': 5,
-                'int': 3,
-                'hx': 4,
-                'bool': 6
-            },
-            LINE_HEIGHT: 32,
-            PADDING: 10,
-            SCROLLBAR_WIDTH: 10
-        };
-
         // Окно генерации. Живет в app.generateDialog, строки берет из app.lines.
         // Колбэки: onGenerateCell(lineN, colName, content), onServerError(err), onGenerateStop()
         class GenerateDialog {
@@ -369,12 +334,11 @@
                 });
                 this.startBtn.addEventListener('click', () => this.start());
                 q('.generate-cancel').addEventListener('click', () => this.hide());
-
                 this.dialog.addEventListener('click', e => {
                     if (e.target === this.dialog) this.hide();
                 });
 
-                // stopPropagation — чтобы не срабатывали ctrl+A/F/E/M приложения
+                // stopPropagation — чтобы не срабатывали горячие клавиши приложения
                 this.dialog.addEventListener('keydown', e => {
                     e.stopPropagation();
                     if (e.key === 'Escape') {
@@ -453,10 +417,6 @@
                 this.dialog.style.display = 'none';
                 // Окно закрыли без генерации — сбрасываем кнопку (иначе висит 'Generation...')
                 if (!this.running) this.onGenerateStop?.();
-            }
-
-            isOpen() {
-                return this.dialog.style.display !== 'none';
             }
 
             // ---------- сервер ----------
@@ -543,7 +503,7 @@
                 return v.length > 1 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1).replace(/""/g, '"') : v;
             }
 
-            // Ответ -> ячейка: одна строка, кавычки по правилам твоего парсера
+            // Ответ -> ячейка: одна строка, кавычки по правилам парсера
             formatCell(text) {
                 text = String(text).replace(/[\r\n]+/g, ' ').trim();
                 text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');   // **bold**, __bold__
@@ -620,7 +580,7 @@
                 let currentLine = [];
                 let currentField = '';
                 let inQuotes = false;
-                
+
                 for (let i = 0; i < text.length; i++) {
                     const char = text[i];
                     if (char === '"') {
@@ -643,14 +603,15 @@
                         currentField += char;
                     }
                 }
-                if (currentField !== '' || text[text.length-1] === ',') {
+                // Хвост без завершающего перевода строки, включая пустую последнюю ячейку
+                if (currentField !== '' || currentLine.length > 0) {
                     currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
-                
+
                 // Отбрасываем полностью пустые строки (которые парсятся как [''])
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-                
+
                 return this.normalizeQuoting(lines);
             }
 
@@ -660,7 +621,7 @@
                 let currentLine = [];
                 let currentField = '';
                 let inQuotes = false;
-                
+
                 for (let i = 0; i < text.length; i++) {
                     const char = text[i];
                     if (char === '"') {
@@ -676,12 +637,12 @@
                         currentField = '';
                     } else if (char === '\n' && !inQuotes) {
                         currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
-                        
+
                         // Убираем фиктивные пустые ячейки, созданные крайними '|' в Markdown
                         if (currentLine.length >= 2 && currentLine[0] === '' && currentLine[currentLine.length - 1] === '') {
                             currentLine = currentLine.slice(1, -1);
                         }
-                        
+
                         lines.push(currentLine);
                         currentLine = [];
                         currentField = '';
@@ -689,7 +650,7 @@
                         currentField += char;
                     }
                 }
-                
+
                 if (currentField !== '' || currentLine.length > 0 || text[text.length-1] === '|') {
                     currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
                     if (currentLine.length >= 2 && currentLine[0] === '' && currentLine[currentLine.length - 1] === '') {
@@ -697,28 +658,28 @@
                     }
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
-                
-                // Отбрасываем полностью пустые строки
+
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-                
+
                 return this.normalizeQuoting(lines);
             }
 
             static normalizeQuoting(lines) {
                 if (!lines.length) return lines;
-                
-                const numCols = Math.max(...lines.map(row => row.length), 0);
+
+                let numCols = 0;
+                for (const row of lines) numCols = Math.max(numCols, row.length);
                 const needQuotes = new Array(numCols).fill(false);
-                
+
                 for (let i = 1; i < lines.length; i++) {
                     for (let j = 0; j < lines[i].length && j < numCols; j++) {
                         const val = String(lines[i][j] || '');
-                        if ((val.startsWith('"') && val.endsWith('"')) || /[,"\t;|"]/.test(val)) {
+                        if ((val.startsWith('"') && val.endsWith('"')) || /[,"\t;|]/.test(val)) {
                             needQuotes[j] = true;
                         }
                     }
                 }
-                
+
                 for (let i = 1; i < lines.length; i++) {
                     for (let j = 0; j < lines[i].length && j < numCols; j++) {
                         if (needQuotes[j]) {
@@ -729,601 +690,81 @@
                         }
                     }
                 }
-                
+
                 return lines;
             }
-
-            static getType(val) {
-                if (typeof(val) !== 'string') val = '' + val;
-                let innerVal = val;
-                if (val.startsWith('"') && val.endsWith('"')) {
-                    innerVal = val.slice(1, -1).replace(/""/g, '"');
-                }
-                if (innerVal === 'null' || innerVal === 'undefined') return 'null or empty string object';
-                let detected = 'basic string object';
-                try { JSON.parse(innerVal); detected = 'javascript object'; } catch (e) {}
-                try { new URL(innerVal); detected = 'unif resource l'; } catch (e) {}
-                if (new Date(innerVal) instanceof Date && !isNaN(new Date(innerVal))) detected = 'datetime';
-                if (/^\d+\.\d+$/.test(innerVal)) detected = 'float';
-                if (parseInt(innerVal) == innerVal) detected = 'int';
-                if (innerVal[0] === '0' && parseInt(innerVal, 16) == innerVal) detected = 'hx';
-                if (innerVal.toLowerCase() === 'true' || innerVal.toLowerCase() === 'false') detected = 'b';
-                return detected;
-            }
-
-            static parseTypes(lines) {
-                let types = [];
-                for (let j = 0; j < lines[0].length; j++) {
-                    types.push('b');
-                }
-                for (let i = 1; i < Math.min(100, lines.length); i++) {
-                    let items = lines[i];
-                    for (let j = 0; j < items.length; j++) {
-                        let type = this.getType(items[j]);
-                        if (!types[j] || types[j].length < type.length) {
-                            types[j] = type;
-                        }
-                    }
-                }
-                return types;
-            }
         }
 
-        // Текстовый редактор для редактирования ячеек
-        class TextEditor {
-            constructor(container = document.body) {
-                this.textarea = document.createElement('textarea');
-                this.textarea.className = 'text-editor';
-                container.appendChild(this.textarea);
-                this.textarea.hidden = true;
-                this.editStart = -1;
-                this.editEnd = -1;
-                this.hiddenColumns = [];
-                this.quotedCells = [];
-                
-                // Настройка стилей
-                const fontSize = ((CONSTANTS.LINE_HEIGHT - CONSTANTS.PADDING * 2) | 0) + 'px';
-                this.textarea.style['font-size'] = fontSize;
-                
-                this.textarea.style['padding'] = `1px ${CONSTANTS.PADDING}px`;
-                this.textarea.style['line-height'] = CONSTANTS.LINE_HEIGHT + 'px';
-                
-                // Обработчики событий
-                this.textarea.addEventListener('change', () => this.applyChanges());
-                this.textarea.addEventListener('keydown', (e) => this.handleKeyDown(e));
-                this.textarea.addEventListener('paste', e => this.handlePaste(e));
-
-                this.textarea.addEventListener('dragstart', e => e.preventDefault());
-                this.textarea.addEventListener('drop', e => e.preventDefault());
-
-                // Переключатель вида
-                this.formatMode = 'table';
-                this.formatToggle = document.createElement('select');
-                this.formatToggle.size = 2;
-                this.formatToggle.innerHTML = `<option value="table" selected>Tbl</option>
-                                               <option value="csv">CSV</option>`;
-                this.formatToggle.className = 'text-editor-toggle';
-                container.appendChild(this.formatToggle);
-                this.formatToggle.hidden = true;
-
-                // Следим за изменением режима, чтобы обновить отображение
-                this.formatToggle.addEventListener('change', () => {
-                    const oldMode = this.formatMode;
-                    this.formatMode = this.formatToggle.value;
-                    
-                    // Парсим ТЕКУЩИЙ текст СТАРЫМ парсером (до переключения)
-                    const lines = oldMode === 'table' 
-                        ? CSVParser.parseTable(this.textarea.value) 
-                        : CSVParser.parseCSV(this.textarea.value);
-                    
-                    // Форматируем НОВЫМ парсером
-                    this.textarea.value = this.formatCells(lines, false);
-
-                    // Сдвигаем textarea вправо на 2 символа ('| ') в режиме table
-                    this.textarea.style.marginLeft = this.formatMode === 'table' ? '-2ch' : '0';
-    
-                    this.resize();
-                });
-            }
-
-            formatCells1(content, delimiter = ' | ', needHide, needPad = true) {
-                const invisibleIndices = needHide ? this.hiddenColumns : [];
-                const formatMap = this.columnFormats || [];
-
-                return content.map((line, lineIdx) => {
-                    const absoluteLineIdx = this.editStart + lineIdx;
-                    let visibleCells = needHide ? line.filter((_, idx) => !invisibleIndices[idx]) : line;
-                    
-                    const joinedCells = visibleCells.map((cell, visIdx) => {
-                        let origIdx = visIdx;
-                        if (needHide && this.hiddenColumns.length > 0) {
-                            origIdx = -1;
-                            let seen = 0;
-                            for (let i = 0; i < this.hiddenColumns.length; i++) {
-                                if (!this.hiddenColumns[i]) {
-                                    if (seen === visIdx) { origIdx = i; break; }
-                                    seen++;
-                                }
-                            }
-                        }
-
-                        let cellText = String(cell || '');
-                        let isQuoted = cellText.startsWith('"') && cellText.endsWith('"');
-                        
-                        if (!this.quotedCells[lineIdx]) this.quotedCells[lineIdx] = [];
-                        if (isQuoted || this.quotedCells[lineIdx][visIdx] === undefined) {
-                            this.quotedCells[lineIdx][visIdx] = isQuoted;
-                        }
-                        
-                        const wasQuoted = this.quotedCells[lineIdx][visIdx];
-                        const fmt = origIdx !== -1 ? formatMap[origIdx] : 'auto';
-
-                        if (this.formatMode === 'table' && isQuoted) {
-                            const inner = cellText.slice(1, -1).replace(/""/g, '"');
-                            cellText = ' ' + inner + ' ';
-                        }
-                        
-                        if (this.formatMode === 'csv' && (wasQuoted || fmt === 'text')) {
-                            if (!isQuoted) {
-                                cellText = '"' + cellText.replace(/"/g, '""') + '"';
-                                isQuoted = true;
-                            }
-                        }
-
-                        if (absoluteLineIdx !== 0 && origIdx !== -1) {
-                            if (fmt && fmt !== 'auto' && fmt !== 'hidden' && fmt !== 'text') {
-                                const digits = (fmt.split('.')[1] || '').length;
-                                let numVal = cellText;
-                                if (numVal.startsWith('"') && numVal.endsWith('"')) {
-                                    numVal = numVal.slice(1, -1).replace(/""/g, '"');
-                                }
-                                cellText = (parseFloat(numVal) || 0).toFixed(digits);
-                            }
-                        }
-
-                        if (needPad) {
-                            const visibleWidths = this.widths.filter((_, i) => !this.hiddenColumns[i]);
-                            const targetWidth = visibleWidths[visIdx] || cellText.length;
-                            return cellText.padEnd(targetWidth);
-                        } else {
-                            return cellText;
-                        }
-                    }).join(delimiter);
-
-                    // ДОБАВЛЕНО: Оборачиваем в '|' для режима table, чтобы это был настоящий Markdown
-                    if (this.formatMode === 'table') {
-                        return '| ' + joinedCells + ' |';
-                    }
-                    
-                    return joinedCells;
-                }).join('\n');
-            }
-
-            formatCells(content, needHide = true) {
-                if (this.formatMode === 'csv') {
-                    return this.formatCells1(content, ',', needHide, false);
-                } else {
-                    return this.formatCells1(content, ' | ', needHide, true);
-                }
-            }
-
-            hide() {
-                this.textarea.hidden = true;
-                this.formatToggle.hidden = true;
-            }
-
-            isOpen() {
-                return !this.textarea.hidden;
-            }
-
-            setEditRange(start, end) {
-                this.editStart = start;
-                this.editEnd = end;
-            }
-
-            applyChanges() {
-                if (this.textarea.hidden) return;
-                this.hide();
-
-                let lines;
-                
-                // Если текст стерт полностью — возвращаем пустой массив для УДАЛЕНИЯ строк
-                if (this.textarea.value.trim() === '') {
-                    lines = [];
-                } else {
-                    lines = this.formatMode === 'table' 
-                        ? CSVParser.parseTable(this.textarea.value) 
-                        : CSVParser.parseCSV(this.textarea.value);
-                }
-
-                if (this.onEditorChange) {
-                    for (let i = 0; i < lines.length; i++) {
-                        let line = lines[i], newLine = [];
-                        let columnsCount = Math.max(this.hiddenColumns.length, line.length);
-                        for (let j = 0; j < columnsCount; j++) {
-                            newLine.push(this.hiddenColumns[j] ? null : line.shift());
-                        }
-                        lines[i] = newLine;
-                    }
-                    
-                    for (let i = 0; i < lines.length; i++) { 
-                        let visIdx = 0;
-                        for (let j = 0; j < lines[i].length; j++) {
-                            if (this.hiddenColumns[j]) continue;
-                            
-                            const wasQuoted = this.quotedCells?.[i]?.[visIdx] || false;
-                            const fmt = this.columnFormats?.[j];
-                            
-                            if (wasQuoted || fmt === 'text') {
-                                let val = String(lines[i][j] || '');
-                                while (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
-                                    val = val.slice(1, -1).replace(/""/g, '"');
-                                }
-                                if (wasQuoted) {
-                                    if (val.startsWith(' ')) val = val.slice(1);
-                                    if (val.endsWith(' ')) val = val.slice(0, -1);
-                                }
-                                lines[i][j] = '"' + val.replace(/"/g, '""') + '"';
-                            }
-                            visIdx++;
-                        }
-                    }
-                    
-                    this.onEditorChange(lines);
-                }
-            }
-
-            handleKeyDown(e) {
-                if (e.key == 'Tab') {
-                    e.preventDefault();
-                    var start = this.textarea.selectionStart;
-                    var end = this.textarea.selectionEnd;
-                    // set textarea value to: text before caret + tab + text after caret
-                    this.textarea.value = this.textarea.value.substring(0, start) + "\t" + this.textarea.value.substring(end);
-                    // put caret at right position again
-                    this.textarea.selectionStart = this.textarea.selectionEnd = start + 1;
-                }
-
-                if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    this.applyChanges();
-                } else if (e.key === "Enter" || e.key === "Backspace") {
-                    this.resize();
-                } else if (e.key === 'Escape') {
-                    this.hide();
-                }
-            }
-
-            resize() {
-                setTimeout(() => {
-                    const linesCount = this.textarea.value.split('\n').length;
-                    this.textarea.style.height = (linesCount * CONSTANTS.LINE_HEIGHT) + 'px';
-                }, 1);
-            }
-
-            handlePaste(e) {
-                const pastedText = e.clipboardData.getData('text/plain');
-                
-                if (pastedText.split('\n').length > 5) {
-                    e.preventDefault();
-                    
-                    const currentValue = this.textarea.value;
-                    const beforeSelection = currentValue.substring(0, this.textarea.selectionStart);
-                    const afterSelection = currentValue.substring(this.textarea.selectionEnd);
-                    let result = beforeSelection + pastedText + afterSelection;
-
-                    if (this.onEditorChange) {
-                        // Автоопределение формата при вставке
-                        let lines;
-                        if (pastedText.trim().startsWith('|')) {
-                            lines = CSVParser.parseTable(result);
-                        } else {
-                            lines = CSVParser.parseCSV(result);
-                        }
-                        
-                        this.hide();
-                        this.onEditorChange(lines);
-                        return;
-                    }
-                }
-                // Для небольших вставок - стандартное поведение
-                this.resize();
-            }
-
-            showEditArea(position, size, content, widths, cursorOffset = -1) {
-                this.widths = widths;
-                this.quotedCells = [];
-
-                this.textarea.hidden = false;
-                this.textarea.style.width = size.width + 'px';
-                this.textarea.style.top = position.top + 'px';
-                this.textarea.style.left = (position.left || 0) + 'px';
-                this.textarea.style.height = size.height + 'px';
-                
-                // Сдвигаем поле на 2 символа ('| ') в режиме table, чтобы текст совпадал с canvas
-                this.textarea.style.marginLeft = this.formatMode === 'table' ? '-2ch' : '0';
-                
-                if (content) {
-                    this.textarea.value = this.formatCells(content);
-                }
-                this.textarea.focus();
-                
-                // Устанавливаем курсор в нужное место, если смещение передано
-                if (cursorOffset >= 0) {
-                    this.textarea.setSelectionRange(cursorOffset, cursorOffset);
-                } else {
-                    this.textarea.select(); // Старое поведение как fallback
-                }
-
-                this.formatToggle.hidden = false;
-                this.formatToggle.style.left = this.textarea.style.left;
-                this.formatToggle.style.top = (position.top + size.height) + 'px';
-
-                this.onEditorOpen?.();
-            }
-        }
-
-        class InputWithAutocomplete {
-            constructor(container, className, placeholder = '...') {
-                this.input = document.createElement('input');
-                this.input.type = 'text';
-                this.input.className = className;
-                this.input.placeholder = placeholder;
-
-                this.input.addEventListener('dragstart', e => e.preventDefault());
-                this.input.addEventListener('drop', e => e.preventDefault());
-                
-                container.appendChild(this.input);
-
-                this.autocomplete = [];
-
-                this.input.addEventListener('keyup', e => {
-                    if (e.key.startsWith('Arrow')) return;
-
-                    if (e.key !== 'Backspace') {
-                        let incomplete = this.suggest();
-
-                        if (!incomplete) {
-                            this.fixTypos();
-                        }
-                    }
-
-                    let isValid = this.onChange(this.input.value);
-                    this.input.classList.toggle('invalid', !isValid && this.input.value);
-                });
-            }
-
-            suggest() {
-                const cursorPos = this.input.selectionStart;
-                const fullText = this.input.value;
-
-                if (cursorPos < fullText.length && fullText[cursorPos].match(/[\p{L}\p{N}_"']/u)) {
-                    return false;
-                }
-
-                const textBeforeCursor = fullText.substring(0, cursorPos);
-                const textAfterCursor = fullText.substring(cursorPos);
-                const wordMatch = textBeforeCursor.match(/([\p{L}\p{N}_"']+)$/u);
-                if (!wordMatch) return;
-
-                const partialWord = wordMatch[1];
-                const wordStart = wordMatch.index;
-
-                for (let item of this.autocomplete) {
-                    if (item.toLowerCase().startsWith(partialWord.toLowerCase())) {
-                        const rest = item.substring(partialWord.length);
-                        this.input.value = textBeforeCursor + rest + textAfterCursor;
-                        this.input.setSelectionRange(
-                            wordStart + partialWord.length,
-                            wordStart + item.length,
-                            'backward'
-                        );
-                        return true;
-                    }
-                }
-            }
-
-            fixTypos() {
-                const text = this.input.value;
-                let result = '';
-                let currentWord = '';
-
-                for (let i = 0; i < text.length; i++) {
-                    const char = text[i];
-                    if (/\p{L}/u.test(char)) {
-                        currentWord += char;
-                    } else {
-                        if (currentWord) {
-                            result += this.correctWord(currentWord);
-                            currentWord = '';
-                        }
-                        result += char;
-                    }
-                }
-                if (currentWord) result += this.correctWord(currentWord);
-
-                this.input.value = result;
-            }
-
-            correctWord(word) {
-                if (word.length < 7) {
-                    return word;
-                }
-
-                // Ищем точное совпадение без учета регистра
-                for (let item of this.autocomplete) {
-                    if (item.toLowerCase() === word.toLowerCase()) {
-                        return item; // Возвращаем слово с правильным регистром
-                    }
-                }
-
-                // Ищем похожие слова (максимум 1 опечатка)
-                let bestMatch = null;
-                let minDistance = Infinity;
-
-                for (let item of this.autocomplete) {
-                    const distance = this.levenshteinDistance(word.toLowerCase(), item.toLowerCase());
-                    if (distance < minDistance && distance <= 1) {
-                        minDistance = distance;
-                        bestMatch = item;
-                    }
-                }
-
-                return bestMatch || word; // Возвращаем исправленное слово или оригинал, если не нашли совпадения
-            }
-
-            // Алгоритм Левенштейна для поиска расстояния между строками
-            levenshteinDistance(a, b) {
-                const matrix = [];
-                
-                for (let i = 0; i <= b.length; i++) {
-                    matrix[i] = [i];
-                }
-                
-                for (let j = 0; j <= a.length; j++) {
-                    matrix[0][j] = j;
-                }
-                
-                for (let i = 1; i <= b.length; i++) {
-                    for (let j = 1; j <= a.length; j++) {
-                        if (b.charAt(i-1) === a.charAt(j-1)) {
-                            matrix[i][j] = matrix[i-1][j-1];
-                        } else {
-                            matrix[i][j] = Math.min(
-                                matrix[i-1][j-1] + 1,
-                                matrix[i][j-1] + 1,
-                                matrix[i-1][j] + 1
-                            );
-                        }
-                    }
-                }
-                
-                return matrix[b.length][a.length];
-            }
-
-            setAutocompleteList(arr) {
-                arr = arr.map(item => item.trim());
-                this.autocomplete = arr;
-            }
-        }
-
+        // Панель фильтра и кнопка AI-генерации.
         class FilterList {
             constructor(container = document.body) {
-                this.filters = [];
-                this.availableFields = [];
-
                 this.div = document.createElement('div');
                 this.div.className = 'filter-list';
                 container.appendChild(this.div);
 
-                let openFilterBtn = document.createElement('button');
-                openFilterBtn.innerHTML = '<i>ctrl</i>+Filter';
-                openFilterBtn.className = 'filter-add';
-                this.div.appendChild(openFilterBtn);
-                openFilterBtn.onclick = (e) => {
-                    this.toggleFilter();
-                };
+                const filterBtn = document.createElement('button');
+                filterBtn.className = 'filter-add';
+                filterBtn.innerHTML = '<i>ctrl</i>+Filter';
+                filterBtn.onclick = () => this.toggleFilter();
+                this.div.appendChild(filterBtn);
 
-                let genColumnBtn = document.createElement('button');
-                genColumnBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
-                genColumnBtn.className = 'filter-add';
-                this.div.appendChild(genColumnBtn);
-                genColumnBtn.onclick = (e) => {
-                    if (!this.isGenerating) {
-                        this.onGenerateStart();
-                    } else {
-                        this.onGenerateCancel();
-                    }
-                };
-                this.generateBtn = genColumnBtn;
+                this.generateBtn = document.createElement('button');
+                this.generateBtn.className = 'filter-add';
+                this.generateBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
+                this.generateBtn.onclick = () => this.isGenerating ? this.onGenerateCancel() : this.onGenerateStart();
+                this.div.appendChild(this.generateBtn);
                 this.isGenerating = false;
 
-                this.filterLine = this.addLine('*', 'Filter:', false);
-                this.filterLine.button.onclick = false;
-                this.filterLine.button.innerText = '';
-                this.filterLine.container.hidden = true;
+                this.filterLine = document.createElement('div');
+                this.filterLine.className = 'filter-line';
+                this.filterLine.hidden = true;
+
+                const title = document.createElement('span');
+                title.className = 'filter-title';
+                title.textContent = 'Filter:';
+
+                this.input = document.createElement('input');
+                this.input.className = 'filter-input';
+                this.input.placeholder = '*';
+                this.input.spellcheck = false;
+                this.input.autocomplete = 'off';
+                this.input.addEventListener('keyup', e => {
+                    if (e.key.startsWith('Arrow')) return;
+                    const ok = this.refilter();
+                    this.input.classList.toggle('invalid', !ok && this.input.value);
+                });
+                this.input.addEventListener('drop', e => e.preventDefault());
+
+                this.countBadge = document.createElement('button');
+                this.countBadge.className = 'filter-remove';
+
+                this.filterLine.append(title, this.input, this.countBadge);
+                this.div.appendChild(this.filterLine);
             }
 
-            toggleFilter() {
-                this.filterLine.container.hidden = false;
-                this.filterLine.input.focus();
-                this.filterLine.input.select();
+            toggleFilter(seed) {
+                this.filterLine.hidden = false;
+                if (seed) this.input.value = seed;
+                this.input.focus();
+                this.input.select();
+                if (seed) this.refilter();
             }
 
             hide() {
-                this.filterLine.container.hidden = true;
+                this.filterLine.hidden = true;
             }
 
             setFilteredCount(count) {
-                if (count >= 0) {
-                    this.filterLine.button.innerText = count;
-                } else {
-                    this.filterLine.button.innerText = 'err';
-                }
-            }
-
-            addLine(placeholder, title, needAutocomplete = true) {
-                const lineDiv = document.createElement('div');
-                lineDiv.className = 'filter-line';
-
-                const titleSpan = document.createElement('span');
-                titleSpan.className = 'filter-title';
-                titleSpan.innerText = title;
-                lineDiv.appendChild(titleSpan);
-
-                // Поле фильтра
-                const filter = new InputWithAutocomplete(lineDiv, 'filter-input', placeholder);
-                filter.setAutocompleteList(this.availableFields);
-                filter.onChange = () => this.refilter();
-                
-                // Кнопка удаления
-                const removeBtn = document.createElement('button');
-                removeBtn.textContent = '×';
-                removeBtn.className = 'filter-remove';
-                removeBtn.onclick = () => {
-                    if (filter === this.filterLine) {
-                        this.filterLine = null;
-                    }
-                    lineDiv.remove();
-                    this.refilter();
-                };
-
-                lineDiv.appendChild(removeBtn);
-                filter.button = removeBtn;
-
-                this.div.appendChild(lineDiv);
-
-                if (needAutocomplete) {
-                    this.filters.push(filter);
-                }
-
-                filter.input.focus();
-                filter.input.select();
-                filter.container = lineDiv;
-                filter.title = titleSpan;
-
-                return filter;
-            }
-
-            getComputedColumns() {
-                return { code: '', newVars: [], ok: true };
+                this.countBadge.textContent = count >= 0 ? count : 'err';
             }
 
             refilter() {
-                let wildcardFilter = this.filterLine.input.value;
-                return this.onFilterListChange(wildcardFilter);
-            }
-
-            setAutocompleteList(arr) {
-                this.availableFields = arr.map(item => String(item).trim());
-                for (let filter of this.filters) {
-                    filter.setAutocompleteList(arr);
-                }
+                return this.onFilterListChange(this.input.value);
             }
 
             applyWildcardFilter(lines, filterStr) {
                 const parts = filterStr.split('*').map(part => part.toLowerCase()).filter(part => part !== '');
-                
+
                 let newTable = [lines[0] || []],
                     indexMap = [0];
 
@@ -1333,7 +774,7 @@
 
                 for (let i = 1; i < lines.length; i++) {
                     const lineString = lines[i].join(',').toLowerCase();
-                    
+
                     let currentIndex = 0;
                     let allPartsFound = true;
 
@@ -1354,7 +795,7 @@
 
                 return { lines: newTable, indexMap: indexMap };
             }
-            
+
             onGenerationStart() {
                 this.generateBtn.innerHTML = 'Generation...';
                 this.isGenerating = true;
@@ -1368,372 +809,37 @@
                 this.generateBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
                 this.isGenerating = false;
             }
-
         }
 
-
-        // Основной компонент таблицы
+        // Модель данных таблицы: единственная задача — ширины колонок для редактора.
         class TableView {
-            constructor(container = document.body) {
-                this.canvas = document.createElement('canvas');
-                this.canvas.className = 'tableview-canvas';
-                container.appendChild(this.canvas);
-                this.ctx = this.canvas.getContext('2d');
-
+            constructor() {
                 this.lines = [];
-                this.types = [];
                 this.widths = [];
-                this.indexMap = [];
-                this.offsetLine = 0;
-                this.offsetX = 0;
-                this.selectionStart = -1;
-                this.selectionEnd = -1;
-                this.charWidth = null;
-                this.maxLines = null;
-                this.totalWidth = 0;
-                this.totalHeight = 0;
-                this.scrollTopOffset = 0;
                 this.hiddenColumns = [];
-
-                const fontSize = CONSTANTS.LINE_HEIGHT - CONSTANTS.PADDING * 2;
-                this.ctx.font = fontSize + 'px monospace';
-                this.charWidth = this.ctx.measureText('M').width;
-
-                this.onResize();
-                window.addEventListener('resize', () => this.onResize());
-                window.addEventListener('orientationchange', () => {
-                    // Ждем завершения изменения ориентации
-                    setTimeout(() => this.onResize(), 100);
-                });
             }
 
-            onResize() {
-                const container = this.canvas.parentElement;
-                const width = container.clientWidth;
-                let height = container.clientHeight;
-
-                const pixelRatio = window.devicePixelRatio || 1;
-                // Устанавливаем внутреннее разрешение с учетом pixelRatio
-                this.canvas.width = width * pixelRatio;
-                this.canvas.height = height * pixelRatio;
-                
-                // Устанавливаем CSS размеры
-                this.canvas.style.width = width + 'px';
-                this.canvas.style.height = height + 'px';
-                
-                // Масштабируем контекст
-                this.ctx.scale(pixelRatio, pixelRatio);
-                
-                // Сохраняем размеры для расчетов
-                this.displayWidth = width;
-                this.displayHeight = height;
-
-                // Пересчитываем максимальное количество строк
-                if (window.visualViewport) {
-                    height *= window.visualViewport.scale;
-                }
-                
-                this.maxLines = Math.floor(height / CONSTANTS.LINE_HEIGHT);
-
-                this.draw();
-            }
-
-            setScrollValue(xval, yval) {
-                xval /= this.totalWidth;
-                this.offsetX = Math.floor(xval * this.totalWidth);
-
-                this.scrollTopOffset = yval % CONSTANTS.LINE_HEIGHT;
-
-                yval /= this.totalHeight;
-                let line = Math.floor(yval * this.lines.length);
-
-                this.offsetLine = line;
-
-                this.draw();
-            }
-
-            setLines(lines, types, indexMap) {
-                this.lines = lines;
-                this.types = types;
-                this.indexMap = indexMap || Array.from({ length: lines.length }, (_, i) => i);
-
-                this.widths = [];
-                for (let type of this.types) {
-                    this.widths.push(CONSTANTS.WIDTHS[type] || 10);
-                }
-                
+            setLines(lines) {
+                this.lines = lines || [];
                 this.draw();
             }
 
             draw() {
-                this.canvas.width = this.canvas.width;
-
-                if (!this.lines || !this.types) return;
-                if (!this.lines.length || !this.types.length) return;
-                
-                const colors = [];
-                
-                // Подготовка данных для отрисовки
-                for (let type of this.types) {
-                    colors.push(CONSTANTS.COLORS[type] || 'black');
-                }
-                
-                // Корректировка ширины столбцов
-                this.correctWidths(this.widths);
-                
-                // Расчет полной ширины таблицы
-                this.totalWidth = CONSTANTS.PADDING * 2 + (this.charWidth | 0) * this.widths.length + 
-                                (this.charWidth | 0) * this.widths.reduce((a, b) => a + b) + 
-                                CONSTANTS.SCROLLBAR_WIDTH + 1;
-
-                this.totalHeight = this.lines.length * CONSTANTS.LINE_HEIGHT;
-
-                this.onSetVirtualAreaSize(this.totalWidth, this.totalHeight);
-
-                const fontSize = CONSTANTS.LINE_HEIGHT - CONSTANTS.PADDING * 2;
-                this.ctx.font = fontSize + 'px monospace';
-                this.charWidth = this.ctx.measureText('M').width;
-
-                let offset = this.offsetLine;
-
-                // Отрисовка строк данных
-                for (let i = 1; i < Math.min(this.maxLines, this.lines.length - offset); i++) {
-                    const lineIndex = i + offset;
-                    const background = this.isSelected(lineIndex) ? '#fea' : (i%2?'white':'#fafaff');
-                    let formats = this.columnFormats || [];
-
-                    if (this.lines[lineIndex]) {
-                        let y = CONSTANTS.LINE_HEIGHT * i - this.scrollTopOffset;
-                        this.drawLine(this.lines[lineIndex], y, colors, this.widths, formats, background);
-                    } else {
-                        debugger;
+                let count = 0;
+                for (const row of this.lines) count = Math.max(count, row?.length || 0);
+                this.widths = Array(count).fill(1);
+                for (const row of this.lines) {
+                    if (!row) continue;
+                    for (let c = 0; c < row.length; c++) {
+                        if (this.hiddenColumns[c]) continue;
+                        let value = String(row[c] ?? '');
+                        if (value.length >= 2 && value.startsWith('"') && value.endsWith('"'))
+                            value = value.slice(1, -1).replace(/""/g, '"');
+                        const displayLength = value.replace(/\\/g, '\\\\')
+                            .replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n').length;
+                        this.widths[c] = Math.min(120, Math.max(this.widths[c], displayLength));
                     }
                 }
-
-                // Отрисовка заголовка
-                const background = this.isSelected(0) ? '#fea' : '#fa6';
-                this.drawLine(this.lines[0], 0, [], this.widths, [], background);
-            }
-
-            isSelected(lineIndex) {
-                if (this.selectionEnd > this.selectionStart) {
-                    return lineIndex >= this.selectionStart && 
-                        lineIndex <= this.selectionEnd && 
-                        this.selectionStart !== -1;
-                } else {
-                    return lineIndex <= this.selectionStart && 
-                        lineIndex >= this.selectionEnd && 
-                        this.selectionStart !== -1;
-                }
-            }
-
-            clearSelection() {
-                this.selectionStart = -1;
-                this.selectionEnd = -1;
-                if (this.lines) {
-                    this.draw();
-                }
-            }
-
-            startSelection(e) {
-                // Выделение строки
-                this.selectionStart = this.getLineIndexFromMouse(e);
-                this.selectionEnd = this.selectionStart;
-                this.draw();
-            }
-
-            updateSelection(e) {
-                if (!this.lines) return;
-
-                // Выделение диапазона
-                if (this.selectionStart === -1) return;
-
-                const lineIndex = this.getLineIndexFromMouse(e);
-                this.selectionEnd = lineIndex;
-                this.draw();
-            }
-
-            finishSelection(e) {
-                // Нормализация диапазона выделения
-                if (this.selectionEnd < this.selectionStart) {
-                    [this.selectionStart, this.selectionEnd] = 
-                    [this.selectionEnd, this.selectionStart];
-                }
-            }
-
-            isSelecting() {
-                return this.selectionStart !== -1;
-            }
-
-            correctWidths(widths) {
-                // Вспомогательная функция: получает отображаемую строку с учётом формата
-                const getDisplayText = (value, colIndex) => {
-                    let text = String(value || '');
-                    const fmt = this.columnFormats?.[colIndex];
-                    let numText = text;
-                    if (numText.startsWith('"') && numText.endsWith('"')) {
-                        numText = numText.slice(1, -1).replace(/""/g, '"');
-                    }
-                    if (fmt === 'text') {
-                        text = '"' + numText.replace(/"/g, '""') + '"';
-                    } else if (fmt && fmt !== 'auto' && fmt !== 'hidden' && !isNaN(numText)) {
-                        const digits = (fmt.split('.')[1] || '').length;
-                        text = parseFloat(numText).toFixed(digits);
-                    }
-                    return text;
-                };
-
-                // Заголовки (только первая строка)
-                const headerLine = this.lines[0];
-                if (headerLine) {
-                    for (let i = 0; i < headerLine.length; i++) {
-                        if (this.hiddenColumns[i]) continue;
-                        const displayText = String(headerLine[i] || '');
-                        if (widths[i] < displayText.length) {
-                            widths[i] = displayText.length;
-                        }
-                    }
-                }
-
-                // Видимые строки (с учётом прокрутки)
-                const offset = this.offsetLine;
-                const endLine = Math.min(offset + this.maxLines, this.lines.length);
-
-                for (let j = offset; j < endLine; j++) {
-                    const items = this.lines[j];
-                    if (!items) continue;
-                    for (let i = 0; i < items.length; i++) {
-                        if (this.hiddenColumns[i]) continue;
-                        const displayText = getDisplayText(items[i], i);
-                        if (widths[i] < displayText.length) {
-                            widths[i] = displayText.length;
-                        }
-                    }
-                }
-            }
-
-            drawLine(items, y, colors, widths, formats, background) {
-                let x = CONSTANTS.PADDING - this.offsetX;
-                this.ctx.lineWidth = 1;
-                this.ctx.textBaseline = 'top';
-                
-                // Фон строки
-                this.ctx.fillStyle = background;
-                this.ctx.fillRect(0, y, 4096, CONSTANTS.LINE_HEIGHT);
-                
-                // Отрисовка ячеек
-                items.forEach((text, i) => {
-                    if (this.hiddenColumns[i]) return;
-
-                    text = '' + text;
-                    const color = colors[i] || 'black';
-                    const width = widths[i] || 20;
-                    
-                    let displayText = String(text);
-                    let numText = displayText;
-                    if (numText.startsWith('"') && numText.endsWith('"')) {
-                        numText = numText.slice(1, -1).replace(/""/g, '"');
-                    }
-
-                    if (i < this.types.length && formats[i]) {
-                        const fmt = formats[i];
-                        if (fmt === 'text') {
-                            if (displayText.startsWith('"') && displayText.endsWith('"')) {
-                                displayText = ' ' + displayText.slice(1, -1) + ' ';
-                            }
-                        } else if (fmt !== 'auto' && fmt !== 'hidden' && !isNaN(numText)) {
-                            const digits = (fmt.split('.')[1] || '').length;
-                            displayText = (parseFloat(numText) || 0).toFixed(digits);
-                        }
-                    }
-
-                    if (displayText.length > width) {
-                      displayText = displayText.substring(0, width - 1) + '…';
-                    }
-                    
-                    this.ctx.fillStyle = color;
-                    this.ctx.fillText(
-                        displayText, 
-                        Math.floor(x) + 0.5,
-                        Math.floor(y + 1 + CONSTANTS.PADDING) + 0.5
-                    );
-                    
-                    x += width * this.charWidth + this.charWidth * 3;
-                });
-                
-                // Разделитель строк
-                /*this.ctx.strokeStyle = '#f0f0f0';
-                this.ctx.beginPath();
-                this.ctx.moveTo(0, y + CONSTANTS.LINE_HEIGHT - 0.5);
-                this.ctx.lineTo(4096, y + CONSTANTS.LINE_HEIGHT);
-                this.ctx.stroke();*/
-            }
-
-            getLineIndexFromMouse(e) {
-                const rect = this.canvas.getBoundingClientRect();
-                const y = e.clientY - rect.top + this.scrollTopOffset;
-                let line = Math.floor(y / CONSTANTS.LINE_HEIGHT) + this.offsetLine;
-                return Math.min(line, this.lines.length);
-            }
-
-            getClickInfo(e, formatMode = 'table') {
-                const rect = this.canvas.getBoundingClientRect();
-                const mouseX = e.clientX - rect.left;
-                const mouseY = e.clientY - rect.top;
-
-                const lineIndex = Math.floor((mouseY + this.scrollTopOffset) / CONSTANTS.LINE_HEIGHT) + this.offsetLine;
-                const clampedLineIndex = Math.min(Math.max(lineIndex, 0), this.lines.length - 1);
-
-                let currentX = CONSTANTS.PADDING - this.offsetX;
-                // ДОБАВЛЕНО: смещение для начального '| ' в режиме table
-                let charOffset = (formatMode === 'table') ? 2 : 0; 
-                
-                const line = this.lines[clampedLineIndex] || [];
-                const formats = this.columnFormats || [];
-                const delimiter = ' | ';
-
-                let visIdx = 0;
-                for (let i = 0; i < line.length; i++) {
-                    if (this.hiddenColumns[i]) continue;
-
-                    let text = String(line[i] || '');
-                    let numText = text;
-                    if (numText.startsWith('"') && numText.endsWith('"')) {
-                        numText = numText.slice(1, -1).replace(/""/g, '"');
-                    }
-                    let displayText = text;
-                    const fmt = formats[i];
-                    if (fmt === 'text' && displayText.startsWith('"') && displayText.endsWith('"')) {
-                        displayText = ' ' + displayText.slice(1, -1) + ' ';
-                    } else if (fmt && fmt !== 'auto' && fmt !== 'hidden' && !isNaN(numText)) {
-                        const digits = (fmt.split('.')[1] || '').length;
-                        displayText = (parseFloat(numText) || 0).toFixed(digits);
-                    }
-
-                    const visibleWidths = this.widths.filter((_, idx) => !this.hiddenColumns[idx]);
-                    const targetWidth = visibleWidths[visIdx] || displayText.length;
-                    const paddedText = displayText.padEnd(targetWidth);
-
-                    const colWidthPixels = targetWidth * this.charWidth + this.charWidth * 3;
-
-                    if (mouseX < currentX + colWidthPixels) {
-                        const relativeX = mouseX - currentX;
-                        const charIndexInCol = Math.floor(relativeX / this.charWidth);
-                        charOffset += Math.min(charIndexInCol, paddedText.length);
-                        return { lineIndex: clampedLineIndex, charOffset: charOffset };
-                    }
-
-                    currentX += colWidthPixels;
-                    charOffset += paddedText.length + delimiter.length;
-                    visIdx++;
-                }
-                
-                // ДОБАВЛЕНО: смещение для конечного ' |' в режиме table
-                if (formatMode === 'table') {
-                    charOffset += 2; 
-                }
-                
-                return { lineIndex: clampedLineIndex, charOffset: charOffset };
             }
         }
 
@@ -1746,74 +852,46 @@
                 this.scrollContainer.appendChild(this.virtualArea);
                 container.appendChild(this.scrollContainer);
 
-                this.scrollContainer.addEventListener('scroll', () => {
-                    const scrollX = this.scrollContainer.scrollLeft;
-                    const scrollY = this.scrollContainer.scrollTop;
-                    this.onScroll(scrollX, scrollY);
-                });
-            }
-
-            setVirtualAreaSize(width, height) {
-                this.virtualArea.style.width = width + 'px';
-                this.virtualArea.style.height = height + 'px';
+                this.scrollContainer.addEventListener('scroll', () => this.onScroll());
             }
         }
 
         class CSVFileDropzone {
             constructor(container = document.body) {
-                this.onDropStart = null;
-                this.onDropProgress = null;
-                
                 this.dropzone = document.createElement('div');
                 this.dropzone.className = 'dropzone';
                 this.dropzone.innerText = 'drop .csv here\nmax size 2GB';
-                
                 container.appendChild(this.dropzone);
 
-                container.addEventListener('dragover', (e) => {
+                container.addEventListener('dragover', e => {
                     e.preventDefault();
                     this.dropzone.classList.add('drop-ready');
                 });
-                
-                container.addEventListener('dragleave', (e) => {
+                container.addEventListener('dragleave', e => {
                     e.preventDefault();
                     this.dropzone.classList.remove('drop-ready');
                 });
-                
-                container.addEventListener('drop', (e) => {
+                container.addEventListener('drop', e => {
                     e.preventDefault();
                     this.dropzone.classList.remove('drop-ready');
+                    // Прогресс показываем только для подходящего файла,
+                    // иначе дроп текста/не-CSV оставлял вечный прогресс-бар
+                    const file = e.dataTransfer.files[0];
+                    if (!file || !file.name.toLowerCase().endsWith('.csv')) return;
                     this.showProgress();
-                    setTimeout((files) => this.handleFileDrop(files), 300, e.dataTransfer.files);
+                    setTimeout(() => this.readFile(file), 300);
                 });
             }
-            
-            handleFileDrop(files) {
-                if (files.length === 0) return;
 
-                const file = files[0];
-                if (!file.name.toLowerCase().endsWith('.csv')) {
-                    this.dropzone.innerText = 'drop .csv here\nmax size 2GB';
-                    return;
-                }
-                
+            readFile(file) {
                 const reader = new FileReader();
-                
-                reader.onprogress = (e) => {
-                    if (e.lengthComputable) {
-                        const percent = (e.loaded / e.total) * 100;
-                        this.updateProgress(percent);
-                    }
+                reader.onprogress = e => {
+                    if (e.lengthComputable) this.updateProgress(e.loaded / e.total * 100);
                 };
-                
-                reader.onload = (e) => {
-                    this.completeProgress(e.target.result);
-                };
-                
-                reader.onerror = (e) => {
+                reader.onload = e => this.completeProgress(e.target.result);
+                reader.onerror = () => {
                     this.dropzone.innerText = 'drop .csv here\nmax size 2GB';
                 };
-                
                 reader.readAsText(file);
             }
 
@@ -1824,40 +902,29 @@
             }
 
             updateProgress(percent) {
-                if (this.progressFill) {
-                    this.progressFill.style.width = percent + '%';
-                }
+                if (this.progressFill) this.progressFill.style.width = percent + '%';
             }
 
             completeProgress(data) {
                 this.updateProgress(100);
-                setTimeout((data) => {
+                setTimeout(() => {
                     this.hide();
-
-                    if (this.onDrop) {
-                        this.onDrop(data);
-                    }
-                }, 300, data);
+                    this.onDrop?.(data);
+                }, 300);
             }
 
             hide() {
-                this.dropzone.hidden = true;
                 this.dropzone.style.display = 'none';
             }
         }
 
-        function isMobile() {
-            return 'ontouchstart' in window || window.navigator.maxTouchPoints > 0;
-        }
-
         class ColumnSelector {
             constructor(container) {
-                this.container = container;
                 this.columns = [];
-                this.formats = []; // вместо selectedColumns — храним форматы
+                this.formats = [];
                 this.onChange = null;
 
-                let button = document.createElement('button');
+                const button = document.createElement('button');
                 button.innerHTML = '≡';
                 button.className = 'select-columns-button';
 
@@ -1865,19 +932,14 @@
                 this.panel.className = 'select-columns-items';
 
                 button.appendChild(this.panel);
-                this.container.appendChild(button);
+                container.appendChild(button);
 
                 button.addEventListener('mouseenter', () => this.show());
-                button.addEventListener('mouseleave', (e) => {
-                    if (!this.panel.contains(e.relatedTarget)) {
-                        this.hide();
-                    }
+                button.addEventListener('mouseleave', e => {
+                    if (!this.panel.contains(e.relatedTarget)) this.hide();
                 });
-
-                this.panel.addEventListener('mouseleave', (e) => {
-                    if (!button.contains(e.relatedTarget)) {
-                        this.hide();
-                    }
+                this.panel.addEventListener('mouseleave', e => {
+                    if (!button.contains(e.relatedTarget)) this.hide();
                 });
             }
 
@@ -1895,12 +957,8 @@
 
                 const formatOptions = [
                     { value: 'hidden', label: 'Hide' },
-                    { value: 'auto',     label: 'Free' },
-                    { value: 'text', label: '"..."' },
-                    { value: '0',            label: '0' },
-                    { value: '0.0',        label: '0.0' },
-                    { value: '0.00',     label: '0.00' },
-                    { value: '0.000',    label: '0.000' },
+                    { value: 'auto',   label: 'Free' },
+                    { value: 'text',   label: '"..."' },
                 ];
 
                 this.columns.forEach((columnName, index) => {
@@ -1923,7 +981,6 @@
                         select.appendChild(option);
                     });
 
-                    // Устанавливаем текущее значение
                     select.value = this.formats[index] || 'auto';
 
                     select.addEventListener('change', () => {
@@ -1938,40 +995,29 @@
                     this.panel.appendChild(container);
                 });
 
-                let mergeBtn = document.createElement('button');
+                const mergeBtn = document.createElement('button');
                 mergeBtn.innerHTML = 'Add columns from CSV';
                 mergeBtn.className = 'filter-add';
+                mergeBtn.onclick = () => this.showMergeDialog();
                 this.panel.appendChild(mergeBtn);
-                mergeBtn.onclick = (e) => {
-                    this.showMergeDialog();
-                };
             }
 
             getHiddenColumns() {
                 return this.formats.map(fmt => fmt === 'hidden');
             }
 
+            // Массив форматов по колонкам; для скрытых — auto.
             getColumnFormats() {
-                // Возвращает объект вида { 'Price': '0.00', ... }
-                const result = [];
-                this.columns.forEach((col, i) => {
-                    result.push(this.formats[i] === 'hidden' ? 'auto' : this.formats[i]);
-                });
-                return result;
+                return this.columns.map((col, i) => this.formats[i] === 'hidden' ? 'auto' : this.formats[i]);
             }
 
             setColumns(columns) {
+                columns = columns || [];
                 const oldColumns = this.columns;
                 this.columns = columns;
 
-                const newFormats = [];
-
-                columns.forEach((_, index) => {
-                    // По умолчанию — автоформат
-                    newFormats[index] = 'auto';
-                });
-
-                // Сохраняем предыдущие форматы для совпадающих колонок
+                // По умолчанию — автоформат; совпадающим колонкам сохраняем прежний
+                const newFormats = columns.map(() => 'auto');
                 oldColumns.forEach((oldCol, oldIndex) => {
                     const newIndex = columns.indexOf(oldCol);
                     if (newIndex !== -1 && oldIndex < this.formats.length) {
@@ -1999,15 +1045,19 @@
                         </div>
                     </div>
                 `;
-                
                 document.body.appendChild(dialog);
-                
+
                 const textarea = dialog.querySelector('.merge-textarea');
                 const mergeButton = dialog.querySelector('.merge-button');
-                const cancelButton = dialog.querySelector('.cancel-button');
-                
+                dialog.querySelector('.cancel-button').addEventListener('click', () => dialog.remove());
+                dialog.addEventListener('keydown', e => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault(); e.stopPropagation();
+                        dialog.remove();
+                    }
+                });
+
                 let mergeData = null;
-                
                 textarea.addEventListener('input', () => {
                     try {
                         mergeData = CSVParser.parseCSV(textarea.value);
@@ -2017,18 +1067,14 @@
                         mergeData = null;
                     }
                 });
-                
+
                 mergeButton.addEventListener('click', () => {
                     if (mergeData && this.onMergeTables) {
                         this.onMergeTables(mergeData);
-                        document.body.removeChild(dialog);
+                        dialog.remove();
                     }
                 });
-                
-                cancelButton.addEventListener('click', () => {
-                    document.body.removeChild(dialog);
-                });
-                
+
                 setTimeout(() => textarea.focus(), 100);
             }
         }
@@ -2036,51 +1082,47 @@
         // Главный контроллер приложения
         class CSVApp {
             constructor(container = document.body) {
-                CONSTANTS.LINE_HEIGHT *= window.devicePixelRatio;
-
+                this.docId = 0;
                 this.lines = [];
-                this.types = [];
-                this.tableView = new TableView(container);
+                this.tableView = new TableView();
                 this.scrollContainer = new ScrollContainer(container);
                 this.textEditor = new TextEditor(this.scrollContainer.virtualArea);
                 this.filterList = new FilterList(container);
                 this.dropzone = new CSVFileDropzone(container);
-
                 this.columnSelector = new ColumnSelector(container);
-
                 this.generateDialog = new GenerateDialog(container);
 
                 this.columnSelector.onChange = (hiddenColumns, columnFormats) => {
                     this.tableView.hiddenColumns = this.textEditor.hiddenColumns = hiddenColumns;
-                    this.tableView.columnFormats = columnFormats;
                     this.textEditor.columnFormats = columnFormats;
                     this.tableView.draw();
+                    if (this.textEditor.rows.length) {
+                        this.textEditor.widths = this.tableView.widths.slice();
+                        this.textEditor.renderWindow(this.textEditor.windowStart, true);
+                    }
                 };
 
-                this.scrollContainer.onScroll = (x, y) => {
-                    this.tableView.setScrollValue(x, y);
+                this.scrollContainer.onScroll = () => this.textEditor.scheduleWindowCheck();
+
+                this.textEditor.onEditorChange = changes => this.applyTextChanges(changes);
+
+                this.textEditor.onHistoryWrite = cells => {
+                    for (const c of cells) {
+                        const row = this.lines[c.idx];
+                        if (!row) continue;
+                        while (row.length <= c.col) row.push('');
+                        row[c.col] = c.value;
+                    }
+                    this.filterList.refilter();
                 };
 
-                this.tableView.onSetVirtualAreaSize = (w, h) => {
-                    this.scrollContainer.setVirtualAreaSize(w, h);
+                this.textEditor.onHistorySplice = (at, removeCount, insertRows) => {
+                    this.lines.splice(at, removeCount, ...insertRows.map(r => r.slice()));
+                    this.filterList.refilter();
                 };
 
-                this.textEditor.onEditorOpen = () => {
-                    this.dropzone.hide();
-                    this.tableView.clearSelection();
-                };
-
-                this.textEditor.onEditorChange = (changes) => {
-                    this.applyTextChanges(changes);
-                };
-
-                this.filterList.onFilterListChange = (newFilter) => {
-                    return this.applyFilter(newFilter);
-                };
-
-                this.columnSelector.onMergeTables = (mergeData) => {
-                    this.mergeTables(mergeData);
-                };
+                this.filterList.onFilterListChange = newFilter => this.applyFilter(newFilter);
+                this.columnSelector.onMergeTables = mergeData => this.mergeTables(mergeData);
 
                 this.filterList.onGenerateStart = () => {
                     if (!this.lines.length) {
@@ -2089,7 +1131,6 @@
                     }
                     this.generateDialog.setColumns(this.lines[0]);
                     this.generateDialog.show();
-
                     this.filterList.onGenerationStart();
                 };
 
@@ -2106,34 +1147,27 @@
                         this.autoDetectTextColumns();
                     }
                     this.lines[lineN][colN] = content;
-                    this.types = CSVParser.parseTypes(this.lines);
                     this.filterList.refilter();
-                    this.filterList.setAutocompleteList(this.lines[0]);
-
-                    this.filterList.onGenerationProgress(this.lines.length, lineN);
+                    this.filterList.onGenerationProgress(this.lines.length - 1, lineN);
                 };
 
-                this.generateDialog.onServerError = () => {
-                    prompt('Server error');
+                this.generateDialog.onServerError = err => {
+                    alert('Server error: ' + (err?.message || err));
                     this.filterList.onGenerationFinish();
                 };
 
-                this.generateDialog.onGenerateStop = () => {
-                    this.filterList.onGenerationFinish();
-                };
+                this.generateDialog.onGenerateStop = () => this.filterList.onGenerationFinish();
 
-                this.dropzone.onDrop = (text) => {
+                this.dropzone.onDrop = text => {
+                    this.docId++;
                     this.dropzone.hide();
-                    
+
                     // Автоопределение: если текст начинается с '|', парсим как таблицу
-                    this.lines = text.trim().startsWith('|') 
-                        ? CSVParser.parseTable(text) 
+                    this.lines = text.trim().startsWith('|')
+                        ? CSVParser.parseTable(text)
                         : CSVParser.parseCSV(text);
-                        
-                    this.types = CSVParser.parseTypes(this.lines);
+
                     this.filterList.refilter();
-                    this.filterList.setAutocompleteList(this.lines[0]);
-                    this.columnSelector.setColumns(this.lines[0]);
                     this.autoDetectTextColumns();
                 };
 
@@ -2143,19 +1177,36 @@
                     e.preventDefault();
                 });
 
-                // Привязка обработчиков событий
-                this.scrollContainer.virtualArea.addEventListener('mousedown', e => this.handleMouseDown(e));
-                document.addEventListener('mousemove', e => this.handleMouseMove(e));
-                document.addEventListener('mouseup', () => this.handleMouseUp());
                 document.addEventListener('keydown', e => this.handleKeyDown(e));
+            }
+
+            // Кнопки экспорта в UI нет; вызывается из консоли: app.exportCSV()
+            exportCSV() {
+                if (this.textEditor?.dirty && this.textEditor.applyChanges() === false) return;
+                if (!this.lines || !this.lines.length) return;
+                const csvCell = value => {
+                    let text = String(value ?? '');
+                    if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+                        text = text.slice(1, -1).replace(/""/g, '"');
+                    }
+                    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+                };
+                const csv = this.lines.map(row => row.map(csvCell).join(',')).join('\r\n');
+                const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'notxl-export.csv';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
 
             autoDetectTextColumns() {
                 if (!this.lines || !this.lines.length) return;
-                
+
                 const header = this.lines[0];
                 const needsText = new Array(header.length).fill(false);
-                
+
                 for (let i = 1; i < Math.min(100, this.lines.length); i++) {
                     const row = this.lines[i];
                     for (let j = 0; j < row.length && j < needsText.length; j++) {
@@ -2165,7 +1216,7 @@
                         }
                     }
                 }
-                
+
                 const newFormats = this.columnSelector.formats.slice();
                 needsText.forEach((need, idx) => {
                     if (need && newFormats[idx] === 'auto') {
@@ -2173,173 +1224,87 @@
                     }
                 });
                 this.columnSelector.formats = newFormats;
-                
-                this.textEditor.columnFormats = this.tableView.columnFormats = this.columnSelector.getColumnFormats();
+
+                this.textEditor.columnFormats = this.columnSelector.getColumnFormats();
                 this.tableView.draw();
-            }
-
-            handleMouseDown(e) {
-                if (e.target === this.textEditor.textarea ||
-                    e.target === this.textEditor.formatToggle ||
-                    this.textEditor.formatToggle.contains(e.target)
-                ) {
-                  return;
-                }
-                this.tableView.clearSelection();
-                if (this.textEditor.isOpen()) {
-                  this.textEditor.applyChanges();
-                  this.textEditor.hide();
-                  return;
-                }
-                
-                // ПЕРЕДАЕМ formatMode для корректного расчета смещения курсора
-                this.clickInfo = this.tableView.getClickInfo(e, this.textEditor.formatMode);
-                this.tableView.startSelection(e);
-            }
-
-            handleMouseMove(e) {
-                this.tableView.updateSelection(e);
-            }
-
-            handleMouseUp() {
-                if (!this.tableView.isSelecting()) return;
-                
-                this.tableView.finishSelection();
-
-                // Показ редактора
-                if (!isMobile()) {
-                    this.showEditor();
-                }
-            }
-
-            showEditor() {
-                const { selectionStart, selectionEnd } = this.tableView;
-                
-                let sourceStartIndex, sourceEndIndex;
-                
-                if (!this.tableView.indexMap) {
-                    this.tableView.indexMap = Array.from({length: this.tableView.lines.length}, (_, i) => i);
-                }
-                
-                const requiredSize = Math.max(selectionEnd + 1, this.tableView.lines.length);
-                if (this.tableView.indexMap.length < requiredSize) {
-                    const lastIndex = this.tableView.indexMap.length > 0 ? 
-                        this.tableView.indexMap[this.tableView.indexMap.length - 1] : 0;
-                    
-                    for (let i = this.tableView.indexMap.length; i < requiredSize; i++) {
-                        this.tableView.indexMap[i] = lastIndex + (i - this.tableView.indexMap.length + 1);
-                    }
-                }
-                
-                sourceStartIndex = this.tableView.indexMap[selectionStart];
-                sourceEndIndex = this.tableView.indexMap[selectionEnd];
-
-                const lines = this.tableView.lines.slice(selectionStart, selectionEnd + 1);
-
-                const position = {
-                    top: selectionStart * CONSTANTS.LINE_HEIGHT
-                };
-
-                const size = {
-                    width: this.tableView.totalWidth + 100,
-                    height: ((selectionEnd - selectionStart + 1) * CONSTANTS.LINE_HEIGHT)
-                };
-
-                this.textEditor.setEditRange(sourceStartIndex, sourceEndIndex);
-                
-                // Вычисляем смещение курсора для textarea
-                // Оно корректно только если клик был в пределах выделенного диапазона (обычно 1 строка)
-                let cursorOffset = -1;
-                if (this.clickInfo && selectionStart === selectionEnd && this.clickInfo.lineIndex === selectionStart) {
-                    cursorOffset = this.clickInfo.charOffset;
-                }
-                
-                this.textEditor.showEditArea(position, size, lines, this.tableView.widths, cursorOffset);
-                
-                // Очищаем информацию о клике
-                this.clickInfo = null;
+                if (this.textEditor.rows.length) this.textEditor.renderWindow(this.textEditor.windowStart, true);
             }
 
             handleKeyDown(e) {
-                // Ctrl+A / Cmd+A: Выделить все строки и открыть редактор
-                // НЕ срабатывает, если в фокусе поле ввода фильтра
-                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') {
-                    const activeEl = document.activeElement;
-                    const isFilterFocused = activeEl && activeEl.classList.contains('filter-input');
-                    
-                    if (!isFilterFocused && !this.textEditor.isOpen() && this.tableView.lines.length > 0) {
-                        e.preventDefault();
-                        this.tableView.selectionStart = 0;
-                        this.tableView.selectionEnd = this.tableView.lines.length - 1;
-                        this.tableView.draw();
-                        this.showEditor();
-                    }
-                    return;
-                }
-
-                if (e.ctrlKey && e.code === 'KeyF') {
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') {
                     e.preventDefault();
+                    const seed = this.textEditor.getSelectedText();
                     this.textEditor.hide();
-                    this.filterList.toggleFilter();
+                    this.filterList.toggleFilter(seed);
                 }
 
                 if (e.code === 'Escape') {
-                    this.textEditor.hide();
+                    if (this.textEditor.dirty) this.textEditor.cancelChanges();
                     this.filterList.hide();
                 }
             }
 
             applyTextChanges(changes) {
-                if (!changes) return;
+                if (!changes) return false;
+                const ed = this.textEditor;
+                const sourceIndices = ed.sourceIndices || [];
+                const contiguous = sourceIndices.every((v, i) => i === 0 || v === sourceIndices[i - 1] + 1);
 
-                const { editStart, editEnd } = this.textEditor;
-                const deleteCount = editEnd - editStart + 1;
-                const rowsToInsert = [];
-                
-                for (let i = 0; i < changes.length; i++) {
-                    let editedLine = changes[i];
-                    const sourceIndex = editStart + i;
-                    
-                    if (sourceIndex < this.lines.length) {
-                        let originalLine = this.lines[sourceIndex];
-                        for (let j = 0; j < originalLine.length; j++) {
-                            if (editedLine[j] === null) {
-                                editedLine[j] = originalLine[j];
+                if (contiguous) {
+                    const { editStart, editEnd } = ed;
+                    const rowsToApply = changes.map((editedLine, i) => {
+                        const sourceIndex = editStart + i;
+                        const newLine = editedLine.slice();
+                        if (sourceIndex < this.lines.length) {
+                            const originalLine = this.lines[sourceIndex];
+                            for (let j = 0; j < originalLine.length; j++)
+                                if (newLine[j] === null) newLine[j] = originalLine[j];
+                        }
+                        return newLine;
+                    });
+                    this.lines.splice(editStart, editEnd - editStart + 1, ...rowsToApply);
+                } else {
+                    const m = sourceIndices.slice();
+                    for (const it of ed.history) {
+                        if (it.committed) continue;
+                        if (it.kind === 'cells') {
+                            for (const c of it.changes) {
+                                const s = m[c.idx];
+                                if (s == null || !this.lines[s]) continue;
+                                while (this.lines[s].length <= c.col) this.lines[s].push('');
+                                this.lines[s][c.col] = c.after;
                             }
+                        } else {
+                            const p = it.start, rn = it.removed.length, an = it.added.length;
+                            const sp = p < m.length ? m[p] : (m.length ? m[m.length - 1] + 1 : 0);
+                            this.lines.splice(sp, rn, ...it.added.map(r => r.slice()));
+                            m.splice(p, rn, ...Array.from({ length: an }, (_, k) => sp + k));
+                            for (let i = p + an; i < m.length; i++) m[i] += an - rn;
                         }
                     }
-                    
-                    rowsToInsert.push(editedLine);
                 }
-
-                this.lines.splice(editStart, deleteCount, ...rowsToInsert);
-
-                this.types = CSVParser.parseTypes(this.lines);
                 this.filterList.refilter();
-                this.filterList.setAutocompleteList(this.lines[0]);
-                this.columnSelector.setColumns(this.lines[0]);
+                return true;
             }
 
             applyFilter(newFilter) {
-                let lines = this.lines,
-                    types = this.types,
-                    indexMap;
-
+                const ed = this.textEditor;
+                if (ed?.dirty && !ed.committing && ed.applyChanges() === false) return false;
+                let lines = this.lines, indexMap;
                 if (newFilter) {
-                    let result = this.filterList.applyWildcardFilter(lines, newFilter);
-                    lines = result.lines;
-                    indexMap = result.indexMap;
+                    const r = this.filterList.applyWildcardFilter(lines, newFilter);
+                    lines = r.lines; indexMap = r.indexMap;
                 }
-
-                if (lines) {
-                    this.filterList.setFilteredCount(lines.length - 1);
-                    this.tableView.setLines(lines, types, indexMap);
-                    this.columnSelector.setColumns(lines[0]);
-                    return true;
+                this.filterList.setFilteredCount(lines.length ? lines.length - 1 : 0);
+                this.tableView.setLines(lines);
+                const src = indexMap || lines.map((_, i) => i);
+                if (ed.isOpen() && ed.docId === this.docId) {
+                    ed.refreshView(lines, src, this.tableView.widths);
+                } else {
+                    ed.setDocument(lines, src, this.tableView.widths);
+                    ed.docId = this.docId;
                 }
-
-                this.filterList.setFilteredCount(-1);
-                this.columnSelector.setColumns(this.lines[0]);
+                this.columnSelector.setColumns(lines[0]);
                 return true;
             }
 
@@ -2347,7 +1312,8 @@
                 if (!this.lines?.length || !mergeData?.length) return;
 
                 const baseWidth = this.lines[0].length;
-                const mergeWidth = Math.max(...mergeData.map(r => r?.length || 0), 0);
+                let mergeWidth = 0;
+                for (const r of mergeData) mergeWidth = Math.max(mergeWidth, r?.length || 0);
                 const targetWidth = baseWidth + mergeWidth;
 
                 // Создаём результат: сначала все исходные строки, дополненные пустыми значениями
@@ -2359,27 +1325,18 @@
 
                 // Мержим данные построчно
                 for (let i = 0; i < mergeData.length; i++) {
+                    const src = mergeData[i] || [];
                     if (i >= result.length) {
-                        // Новые строки
                         const newRow = Array(baseWidth).fill('');
-                        const src = mergeData[i] || [];
-                        for (let j = 0; j < mergeWidth; j++) {
-                            newRow.push(src[j] || '');
-                        }
+                        for (let j = 0; j < mergeWidth; j++) newRow.push(src[j] || '');
                         result.push(newRow);
                     } else {
-                        // Дополняем существующие
-                        const src = mergeData[i] || [];
-                        for (let j = 0; j < mergeWidth; j++) {
-                            result[i][baseWidth + j] = src[j] || '';
-                        }
+                        for (let j = 0; j < mergeWidth; j++) result[i][baseWidth + j] = src[j] || '';
                     }
                 }
 
                 this.lines = result;
-                this.types = CSVParser.parseTypes(this.lines);
                 this.filterList.refilter();
-                this.columnSelector.setColumns(this.lines[0]);
             }
         }
 
@@ -2387,7 +1344,7 @@
         let app = new CSVApp(document.querySelector('.main-container'));
 
         window.notxl = function(fn) {
-            function unquote (v) {
+            function unquote(v) {
                 v = String(v ?? '');
                 return v.length >= 2 && v[0] === '"' && v[v.length-1] === '"'
                     ? v.slice(1,-1).replace(/""/g, '"') : v;
@@ -2396,7 +1353,7 @@
             function quote(v) {
                 v = String(v ?? '');
                 return /[,"\t;|\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
-            };
+            }
 
             const lines = app.lines;
             const header = lines[0].map(h => String(h).trim());
@@ -2437,16 +1394,12 @@
             }
 
             app.lines = newLines;
-
-            app.types = CSVParser.parseTypes(app.lines);
             app.autoDetectTextColumns();
+            app.docId++;
             app.filterList.refilter();
-            app.filterList.setAutocompleteList(app.lines[0]);
-            app.columnSelector.setColumns(app.lines[0]);
         };
 
-        console.log('notxl(line => { new line })  —  line это объект строк');
-
+        console.log('notxl(line => { new line }) — line это объект строки; app.exportCSV() — выгрузка CSV');
     </script>
 </body>
 </html>
