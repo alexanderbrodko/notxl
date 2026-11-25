@@ -44,6 +44,7 @@
             tab-size: 4;
             background-image: linear-gradient(0deg, #fff 50%, #f8faff 50%);
             background-size: 1000px 64px;
+            letter-spacing: -0.2px;
         }
         .filter-list {
             position: fixed;
@@ -928,7 +929,7 @@
         class ColumnSelector {
             constructor(container) {
                 this.columns = [];
-                this.formats = [];
+                this.hidden = new Set();    // имена скрытых колонок
                 this.onChange = null;
 
                 const button = document.createElement('button');
@@ -962,43 +963,27 @@
             updatePanel() {
                 this.panel.innerHTML = '';
 
-                const formatOptions = [
-                    { value: 'hidden', label: 'Hide' },
-                    { value: 'auto',   label: 'Free' },
-                    { value: 'text',   label: '"..."' },
-                ];
-
                 this.columns.forEach((columnName, index) => {
                     const container = document.createElement('div');
                     container.className = 'select-columns-items-item';
 
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = !this.hidden.has(columnName);
+                    checkbox.style.marginRight = '6px';
+                    checkbox.addEventListener('change', () => {
+                        if (checkbox.checked) this.hidden.delete(columnName);
+                        else this.hidden.add(columnName);
+                        if (this.onChange) this.onChange(this.getHiddenColumns());
+                    });
+
                     const nameSpan = document.createElement('span');
                     nameSpan.textContent = columnName;
-                    nameSpan.style.marginRight = '6px';
                     nameSpan.style.flex = '1';
+                    nameSpan.style.fontFamily = 'monospace';
+                    nameSpan.style.fontSize = '12px';
 
-                    const select = document.createElement('select');
-                    select.style.fontSize = '12px';
-                    select.style.fontFamily = 'monospace';
-
-                    formatOptions.forEach(opt => {
-                        const option = document.createElement('option');
-                        option.value = opt.value;
-                        option.textContent = opt.label;
-                        select.appendChild(option);
-                    });
-
-                    select.value = this.formats[index] || 'auto';
-
-                    select.addEventListener('change', () => {
-                        this.formats[index] = select.value;
-                        if (this.onChange) {
-                            this.onChange(this.getHiddenColumns(), this.getColumnFormats());
-                        }
-                    });
-
-                    container.appendChild(nameSpan);
-                    container.appendChild(select);
+                    container.append(checkbox, nameSpan);
                     this.panel.appendChild(container);
                 });
 
@@ -1007,37 +992,22 @@
                 mergeBtn.className = 'filter-add';
                 mergeBtn.onclick = () => this.showMergeDialog();
                 this.panel.appendChild(mergeBtn);
+
+                const exportBtn = document.createElement('button');
+                exportBtn.innerHTML = 'Export CSV';
+                exportBtn.className = 'filter-add';
+                exportBtn.onclick = () => this.onExportCSV();
+                this.panel.appendChild(exportBtn);
             }
 
             getHiddenColumns() {
-                return this.formats.map(fmt => fmt === 'hidden');
-            }
-
-            // Массив форматов по колонкам; для скрытых — auto.
-            getColumnFormats() {
-                return this.columns.map((col, i) => this.formats[i] === 'hidden' ? 'auto' : this.formats[i]);
+                return this.columns.map(name => this.hidden.has(name));
             }
 
             setColumns(columns) {
-                columns = columns || [];
-                const oldColumns = this.columns;
-                this.columns = columns;
-
-                // По умолчанию — автоформат; совпадающим колонкам сохраняем прежний
-                const newFormats = columns.map(() => 'auto');
-                oldColumns.forEach((oldCol, oldIndex) => {
-                    const newIndex = columns.indexOf(oldCol);
-                    if (newIndex !== -1 && oldIndex < this.formats.length) {
-                        newFormats[newIndex] = this.formats[oldIndex];
-                    }
-                });
-
-                this.formats = newFormats;
+                this.columns = columns || [];
                 this.updatePanel();
-
-                if (this.onChange) {
-                    this.onChange(this.getHiddenColumns(), this.getColumnFormats());
-                }
+                if (this.onChange) this.onChange(this.getHiddenColumns());
             }
 
             showMergeDialog() {
@@ -1099,15 +1069,16 @@
                 this.columnSelector = new ColumnSelector(container);
                 this.generateDialog = new GenerateDialog(container);
 
-                this.columnSelector.onChange = (hiddenColumns, columnFormats) => {
+                this.columnSelector.onChange = hiddenColumns => {
                     this.tableView.hiddenColumns = this.textEditor.hiddenColumns = hiddenColumns;
-                    this.textEditor.columnFormats = columnFormats;
                     this.tableView.draw();
                     if (this.textEditor.rows.length) {
                         this.textEditor.widths = this.tableView.widths.slice();
                         this.textEditor.renderWindow(this.textEditor.windowStart, true);
                     }
                 };
+
+                this.columnSelector.onExportCSV = () => this.exportCSV();
 
                 this.scrollContainer.onScroll = () => this.textEditor.scheduleWindowCheck();
 
@@ -1153,7 +1124,6 @@
                     if (colN === -1) {
                         colN = this.lines[0].length;
                         for (let i = 0; i < this.lines.length; i++) this.lines[i].push(i === 0 ? colName : '');
-                        this.autoDetectTextColumns();
                     }
                     this.lines[lineN][colN] = content;
                     this.filterList.invalidate();
@@ -1179,7 +1149,6 @@
 
                     this.filterList.invalidate();
                     this.filterList.refilter();
-                    this.autoDetectTextColumns();
                 };
 
                 // Отключаем перетаскивание текста по всей странице (кроме dropzone для файлов)
@@ -1191,7 +1160,6 @@
                 document.addEventListener('keydown', e => this.handleKeyDown(e));
             }
 
-            // Кнопки экспорта в UI нет; вызывается из консоли: app.exportCSV()
             exportCSV() {
                 if (this.textEditor?.dirty && this.textEditor.applyChanges() === false) return;
                 if (!this.lines || !this.lines.length) return;
@@ -1210,35 +1178,6 @@
                 link.download = 'notxl-export.csv';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }
-
-            autoDetectTextColumns() {
-                if (!this.lines || !this.lines.length) return;
-
-                const header = this.lines[0];
-                const needsText = new Array(header.length).fill(false);
-
-                for (let i = 1; i < Math.min(100, this.lines.length); i++) {
-                    const row = this.lines[i];
-                    for (let j = 0; j < row.length && j < needsText.length; j++) {
-                        const val = String(row[j] || '');
-                        if (val.includes(',') || (val.startsWith('"') && val.endsWith('"'))) {
-                            needsText[j] = true;
-                        }
-                    }
-                }
-
-                const newFormats = this.columnSelector.formats.slice();
-                needsText.forEach((need, idx) => {
-                    if (need && newFormats[idx] === 'auto') {
-                        newFormats[idx] = 'text';
-                    }
-                });
-                this.columnSelector.formats = newFormats;
-
-                this.textEditor.columnFormats = this.columnSelector.getColumnFormats();
-                this.tableView.draw();
-                if (this.textEditor.rows.length) this.textEditor.renderWindow(this.textEditor.windowStart, true);
             }
 
             handleKeyDown(e) {
@@ -1407,7 +1346,6 @@
             }
 
             app.lines = newLines;
-            app.autoDetectTextColumns();
             app.docId++;
             app.filterList.invalidate();
             app.filterList.refilter();

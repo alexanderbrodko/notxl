@@ -127,6 +127,9 @@ class TextEditor {
         // Горячие клавиши независимы от раскладки: KeyZ/KeyY — физические клавиши.
         document.addEventListener('keydown', e => {
             if (!this.isOpen() || !(e.ctrlKey || e.metaKey)) return;
+            // Не перехватываем у других полей ввода (фильтр, диалоги) — там свои Ctrl+Z/Ctrl+X/Ctrl+A и т.п.
+            const t = e.target;
+            if (t !== this.textarea && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
             if (e.code === 'KeyZ' || e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'я') {
                 e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
                 e.shiftKey ? this.redo() : this.undo();
@@ -610,14 +613,17 @@ class TextEditor {
 
     applyChanges() {
         if (!this.isOpen()) return;
-        for (const row of this.rows)
-            for (const col of this.visibleColumnMap())
-                if (this.columnFormats[col] === 'text') {
-                    const v = this.unquoteValue(row[col] ?? '');
-                    row[col] = '"' + v.replace(/"/g, '""') + '"';
-                }
+        for (const row of this.rows) {
+            for (let col = 0; col < row.length; col++) {
+                const raw = String(row[col] ?? '');
+                const value = this.unquoteValue(raw);
+                const needsQuote = /[,"\r\n]/.test(value);
+                if (needsQuote) row[col] = '"' + value.replace(/"/g, '""') + '"';
+                else if (raw.length >= 2 && raw[0] === '"' && raw[raw.length - 1] === '"') row[col] = value;
+            }
+        }
         const lines = this.cloneRows(this.rows);
-        const map = this.sourceIndices.slice();          // ДО колбэка: refreshView его перезапишет
+        const map = this.sourceIndices.slice();
         this.committing = true;
         const accepted = this.onEditorChange ? this.onEditorChange(lines) : true;
         this.committing = false;
@@ -734,24 +740,22 @@ class TextEditor {
 
     expandParsedRow(visibleCells, oldRow) {
         const visible = new Set(this.visibleColumnMap());
-        let total = Math.max(this.hiddenColumns.length, this.widths.length, this.columnFormats.length);
+        let total = Math.max(this.hiddenColumns.length, this.widths.length);
         if (oldRow) total = Math.max(total, oldRow.length);
         const full = new Array(total).fill('');
         let vi = 0;
         for (let col = 0; col < total; col++) {
-            if (!visible.has(col)) {                     // скрытая / хвостовая — не редактируется
+            if (!visible.has(col)) {
                 full[col] = oldRow ? (oldRow[col] ?? '') : '';
                 continue;
             }
             const newDisplay = String(visibleCells[vi++] ?? '');
             const oldRaw = oldRow ? String(oldRow[col] ?? '') : '';
             if (oldRow && newDisplay === this.unquoteValue(oldRaw).trim()) {
-                full[col] = oldRaw;                      // не тронута — байт-в-байт, без ложных диффов
+                full[col] = oldRaw;
             } else {
                 const wasQuoted = oldRaw.length >= 2 && oldRaw[0] === '"' && oldRaw[oldRaw.length - 1] === '"';
-                full[col] = (wasQuoted || this.columnFormats[col] === 'text')
-                    ? '"' + newDisplay.replace(/"/g, '""') + '"'
-                    : newDisplay;
+                full[col] = wasQuoted ? '"' + newDisplay.replace(/"/g, '""') + '"' : newDisplay;
             }
         }
         return full;
