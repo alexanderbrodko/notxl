@@ -728,11 +728,20 @@
                 this.input.placeholder = '*';
                 this.input.spellcheck = false;
                 this.input.autocomplete = 'off';
+
+                this._hay = null;
+                this._hayLines = null;
+                this._debounce = 0;
+                
                 this.input.addEventListener('keyup', e => {
                     if (e.key.startsWith('Arrow')) return;
-                    const ok = this.refilter();
-                    this.input.classList.toggle('invalid', !ok && this.input.value);
+                    clearTimeout(this._debounce);
+                    this._debounce = setTimeout(() => {
+                        const ok = this.refilter();
+                        this.input.classList.toggle('invalid', !ok && this.input.value);
+                    }, 80);
                 });
+                
                 this.input.addEventListener('drop', e => e.preventDefault());
 
                 this.countBadge = document.createElement('button');
@@ -762,38 +771,36 @@
                 return this.onFilterListChange(this.input.value);
             }
 
+            invalidate() {
+                this._hay = null;
+                this._hayLines = null;
+            }
+
             applyWildcardFilter(lines, filterStr) {
                 const parts = filterStr.split('*').map(part => part.toLowerCase()).filter(part => part !== '');
+                const newTable = [lines[0] || []], indexMap = [0];
+                if (parts.length === 0) return { lines: newTable, indexMap: null };
 
-                let newTable = [lines[0] || []],
-                    indexMap = [0];
-
-                if (parts.length === 0) {
-                    return { lines: newTable, indexMap: null };
+                let hay = this._hay;
+                if (!hay || this._hayLines !== lines || hay.length !== lines.length) {
+                    hay = new Array(lines.length);
+                    for (let i = 1; i < lines.length; i++)
+                        hay[i] = '|' + lines[i].join('|').toLowerCase() + '|';
+                    this._hay = hay;
+                    this._hayLines = lines;
                 }
 
                 for (let i = 1; i < lines.length; i++) {
-                    const lineString = lines[i].join(',').toLowerCase();
-
-                    let currentIndex = 0;
-                    let allPartsFound = true;
-
+                    const s = hay[i];
+                    let idx = 0, ok = true;
                     for (const part of parts) {
-                        const foundIndex = lineString.indexOf(part, currentIndex);
-                        if (foundIndex === -1) {
-                            allPartsFound = false;
-                            break;
-                        }
-                        currentIndex = foundIndex + part.length;
+                        const f = s.indexOf(part, idx);
+                        if (f === -1) { ok = false; break; }
+                        idx = f + part.length;
                     }
-
-                    if (allPartsFound) {
-                        newTable.push(lines[i]);
-                        indexMap.push(i);
-                    }
+                    if (ok) { newTable.push(lines[i]); indexMap.push(i); }
                 }
-
-                return { lines: newTable, indexMap: indexMap };
+                return { lines: newTable, indexMap };
             }
 
             onGenerationStart() {
@@ -837,7 +844,7 @@
                             value = value.slice(1, -1).replace(/""/g, '"');
                         const displayLength = value.replace(/\\/g, '\\\\')
                             .replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n').length;
-                        this.widths[c] = Math.min(120, Math.max(this.widths[c], displayLength));
+                        this.widths[c] = Math.max(this.widths[c], displayLength);
                     }
                 }
             }
@@ -1113,11 +1120,13 @@
                         while (row.length <= c.col) row.push('');
                         row[c.col] = c.value;
                     }
+                    this.filterList.invalidate();
                     this.filterList.refilter();
                 };
 
                 this.textEditor.onHistorySplice = (at, removeCount, insertRows) => {
                     this.lines.splice(at, removeCount, ...insertRows.map(r => r.slice()));
+                    this.filterList.invalidate();
                     this.filterList.refilter();
                 };
 
@@ -1147,6 +1156,7 @@
                         this.autoDetectTextColumns();
                     }
                     this.lines[lineN][colN] = content;
+                    this.filterList.invalidate();
                     this.filterList.refilter();
                     this.filterList.onGenerationProgress(this.lines.length - 1, lineN);
                 };
@@ -1167,6 +1177,7 @@
                         ? CSVParser.parseTable(text)
                         : CSVParser.parseCSV(text);
 
+                    this.filterList.invalidate();
                     this.filterList.refilter();
                     this.autoDetectTextColumns();
                 };
@@ -1283,6 +1294,7 @@
                         }
                     }
                 }
+                this.filterList.invalidate();
                 this.filterList.refilter();
                 return true;
             }
@@ -1336,6 +1348,7 @@
                 }
 
                 this.lines = result;
+                this.filterList.invalidate();
                 this.filterList.refilter();
             }
         }
@@ -1396,6 +1409,7 @@
             app.lines = newLines;
             app.autoDetectTextColumns();
             app.docId++;
+            app.filterList.invalidate();
             app.filterList.refilter();
         };
 

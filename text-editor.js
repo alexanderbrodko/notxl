@@ -318,6 +318,7 @@ class TextEditor {
         this.loading = true;
         this.textarea.value = this.rows.length ? this.formatWindow(start, this.windowCount) : '';
         this.textarea.style.top = (this.viewStart + start) * this.lineHeight + 'px';
+        this.textarea.style.backgroundPositionY = (-((this.viewStart + start) * this.lineHeight) % 64) + 'px';
         this.textarea.style.height = Math.max(1, this.windowCount) * this.lineHeight + 'px';
         this.updateGeometry();
         this.loading = false;
@@ -411,7 +412,7 @@ class TextEditor {
         for (const row of afterRows) {
             for (let c = 0; c < row.length; c++) {
                 if (this.hiddenColumns[c]) continue;
-                this.widths[c] = Math.min(120, Math.max(this.widths[c] || 1, this.displayLength(row[c])));
+                this.widths[c] = Math.max(this.widths[c] || 1, this.displayLength(row[c]));
             }
         }
         this.dirty = true;
@@ -602,7 +603,7 @@ class TextEditor {
         for (const row of this.rows) {
             for (let i = 0; i < row.length; i++) {
                 if (this.hiddenColumns[i]) continue;
-                this.widths[i] = Math.min(120, Math.max(this.widths[i], this.displayLength(row[i])));
+                    this.widths[i] = Math.max(this.widths[i], this.displayLength(row[i]));
             }
         }
     }
