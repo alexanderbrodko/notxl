@@ -48,6 +48,10 @@ class TextEditor {
         this.onHistoryWrite = null;
         this.onHistorySplice = null;
 
+        // Флаги для корректной работы выделения в виртуальном окне:
+        // lastInputAt — время последней реальной активности пользователя.
+        this.lastInputAt = 0;
+
         const fontSize = Math.max(8, this.lineHeight - this.padding * 2) + 'px';
         this.textarea.style.fontSize = fontSize;
         this.textarea.style.padding = `1px ${this.padding}px`;
@@ -60,7 +64,7 @@ class TextEditor {
         this.textarea.style.backfaceVisibility = 'hidden';
         this.textarea.style.willChange = 'transform';
 
-        this.selA = null; this.selH = null;          // {row, ch} в координатах вида (this.rows)
+        this.selA = null; this.selH = null;          // {row, ch} в координатах документа (полных, не окна)
         this.restoringSel = false;
         this.dragging = false;
         this.maxChars = 0;
@@ -71,14 +75,31 @@ class TextEditor {
             // Модификаторы сами по себе ничего не вводят и не двигают курсор —
             // не пересчитываем выделение и не скроллим (иначе откат при отпускании Shift).
             if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+            this.lastInputAt = performance.now();
             this.captureSelection(); this.ensureCaretVisible();
         });
-        this.textarea.addEventListener('mouseup', () => this.captureSelection());
+        this.textarea.addEventListener('mouseup', () => {
+            this.lastInputAt = performance.now();
+            this.captureSelection();
+        });
         this.textarea.addEventListener('scroll', () => { this.textarea.scrollLeft = 0; this.textarea.scrollTop = 0; });
         this.textarea.addEventListener('copy', e => this.handleCopyCut(e, false));
         this.textarea.addEventListener('cut',  e => this.handleCopyCut(e, true));
-        this.textarea.addEventListener('mousedown', e => { if (e.button === 0) this.dragging = true; });
-        window.addEventListener('mouseup', () => { if (this.dragging) { this.dragging = false; this.captureSelection(); } });
+        this.textarea.addEventListener('mousedown', e => {
+            if (e.button !== 0) return;
+            this.dragging = true;
+            this.lastInputAt = performance.now();
+            const p = this.docPosFromMouse(e);
+            if (!e.shiftKey) this.selA = p;   // Shift+клик продолжает прежнее выделение
+            this.selH = p;
+            this.restoreSelection();
+        });
+        window.addEventListener('mouseup', () => {
+            if (!this.dragging) return;
+            this.dragging = false;
+            this.lastInputAt = performance.now();
+            this.restoreSelection();          // doc -> native, не читаем затёртый native
+        });
         window.addEventListener('mousemove', e => this.dragExtend(e));
 
         this.textarea.addEventListener('beforeinput', e => {
@@ -86,10 +107,12 @@ class TextEditor {
                 this.beforeInputValue = this.textarea.value;
                 this.lastInputType = e.inputType || '';
                 this.beforeInputSel = this.docSelection();
+                this.lastInputAt = performance.now();
             }
         });
         this.textarea.addEventListener('input', e => {
             if (this.loading || !this.isOpen()) return;
+            this.lastInputAt = performance.now();
             const before = this.beforeInputValue;
             const after = this.textarea.value;
             if (before !== after) this.captureEdit(before, after, e.inputType || this.lastInputType || 'input');
@@ -114,7 +137,12 @@ class TextEditor {
         const refreshAfterFocus = () => {
             if (!this.isOpen()) return;
             requestAnimationFrame(() => {
-                if (this.isOpen()) this.renderWindow(this.windowStart, true);
+                if (!this.isOpen()) return;
+                // Восстанавливаем проекцию нашего выделения на окно;
+                // запоздалые 'select'-события от Chromium отсеиваются в captureSelection
+                // по отсутствию недавней активности пользователя.
+                this.restoreSelection();
+                this.renderWindow(this.windowStart, true);
             });
         };
         window.addEventListener('focus', refreshAfterFocus);
@@ -674,41 +702,88 @@ class TextEditor {
         this.redoHistory = this.redoHistory.filter(i => i.committed);
     }
 
+    // --- Выделение: проекция doc-координат на нативное выделение окна ---
+
+    // Проекция doc-выделения (selA/selH) на нативное выделение окна.
+    // Точки вне окна прижимаются к краям текста, а не схлопываются.
+    selectionProjection() {
+        const len = this.textarea.value.length;
+        const end = this.windowStart + this.windowCount;
+        const proj = p => p.row < this.windowStart ? 0
+            : p.row >= end ? len
+            : this.offsetFromDocPos(p);
+        const pa = proj(this.selA), ph = proj(this.selH);
+        return {
+            s: Math.min(pa, ph),
+            e: Math.max(pa, ph),
+            dir: this.cmp(this.selA, this.selH) <= 0 ? 'forward' : 'backward'
+        };
+    }
+
+    // Перемещение головы выделения в doc-координатах (с окном и скроллом).
+    moveHead(row, ch, extend) {
+        if (!this.rows.length) return;
+        row = Math.max(0, Math.min(row, this.rows.length - 1));
+        ch = Math.max(0, Math.min(ch, this.docLineLen(row)));
+        this.selH = { row, ch };
+        if (!extend) this.selA = { row, ch };
+        this.scrollToRow(row);
+        const next = this.chooseWindowStart();
+        if (next !== this.windowStart || row < this.windowStart || row >= this.windowStart + this.windowCount) {
+            this.renderWindow(next, true);
+        } else {
+            this.restoreSelection();
+        }
+        this.ensureCaretVisible();
+    }
+
     handleKeyDown(e) {
+        if (e.isComposing) return;
+        this.lastInputAt = performance.now();
         const mod = e.ctrlKey || e.metaKey;
         if (mod && (e.key === 'a' || e.key === 'A' || e.key === 'ф')) { e.preventDefault(); this.selectAll(); return; }
 
-        if (e.shiftKey && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key)) {
+        const h = this.selH || { row: 0, ch: 0 };
+        const extend = e.shiftKey;
+        const last = this.rows.length - 1;
+        const page = this.getWindowMetrics().visibleRows;
+
+        // Вертикальная навигация: полностью в doc-координатах,
+        // поэтому курсор/выделение не упирается в границы окна.
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown') {
             e.preventDefault();
-            const h = { ...this.selH }, last = this.rows.length - 1;
-            const page = this.getWindowMetrics().visibleRows;
-            if (e.key === 'ArrowUp') h.row = Math.max(0, h.row - 1);
-            else if (e.key === 'ArrowDown') h.row = Math.min(last, h.row + 1);
-            else if (e.key === 'PageUp') h.row = Math.max(0, h.row - page);
-            else if (e.key === 'PageDown') h.row = Math.min(last, h.row + page);
-            else if (e.key === 'Home') { if (mod) { h.row = 0; h.ch = 0; } else h.ch = 0; }
-            else if (e.key === 'End') { if (mod) { h.row = last; h.ch = this.docLineLen(last); } else h.ch = this.docLineLen(h.row); }
-            if (e.key !== 'Home' && e.key !== 'End') h.ch = Math.min(h.ch, this.docLineLen(h.row));
-            this.selH = h;
-            this.scrollToRow(h.row);
-            this.renderWindow(this.chooseWindowStart(), true);
-            this.ensureCaretVisible();
+            const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : e.key === 'PageUp' ? -page : page;
+            this.moveHead(h.row + dr, h.ch, extend);
             return;
         }
+        if (e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            const row = mod ? (e.key === 'Home' ? 0 : last) : h.row;
+            this.moveHead(row, e.key === 'Home' ? 0 : this.docLineLen(row), extend);
+            return;
+        }
+        // Горизонтальная навигация через стык строк.
+        if (e.key === 'ArrowLeft' && !mod && h.ch === 0 && h.row > 0) {
+            e.preventDefault(); this.moveHead(h.row - 1, this.docLineLen(h.row - 1), extend); return;
+        }
+        if (e.key === 'ArrowRight' && !mod && h.ch >= this.docLineLen(h.row) && h.row < last) {
+            e.preventDefault(); this.moveHead(h.row + 1, 0, extend); return;
+        }
 
+        // Выделение пересекает границу окна — обрабатываем в doc-координатах.
         if (!this.selCollapsed()) {
             const [a, b] = this.orderedSel();
             const cross = a.row < this.windowStart || b.row >= this.windowStart + this.windowCount;
             if (cross) {
                 if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); this.deleteDocRange(a, b); return; }
+                if (e.key === 'Tab') { e.preventDefault(); this.deleteDocRange(a, b); this.insertAtCaret('    '); return; }
                 if (e.key.length === 1 && !mod) { e.preventDefault(); this.deleteDocRange(a, b); this.insertAtCaret(e.key); return; }
             }
         } else {
-            const h = this.selH;
             if (e.key === 'Backspace' && h.ch === 0 && h.row > 0) {
                 e.preventDefault(); this.deleteDocRange({ row: h.row - 1, ch: this.docLineLen(h.row - 1) }, { row: h.row, ch: 0 }); return;
             }
-            if (e.key === 'Delete' && h.ch >= this.docLineLen(h.row) && h.row < this.rows.length - 1) {
+            if (e.key === 'Delete' && h.ch >= this.docLineLen(h.row) && h.row < last) {
                 e.preventDefault(); this.deleteDocRange({ row: h.row, ch: this.docLineLen(h.row) }, { row: h.row + 1, ch: 0 }); return;
             }
         }
@@ -723,7 +798,7 @@ class TextEditor {
         } else if (e.key === 'Escape') {
             e.preventDefault(); e.stopPropagation();
             this.cancelChanges();
-        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        } else if (mod && e.key === 'Enter') {
             e.preventDefault(); this.applyChanges();
         }
     }
@@ -775,6 +850,15 @@ class TextEditor {
         return { row: this.windowStart + line, ch };
     }
 
+    docPosFromMouse(e) {
+        const r = this.viewport.getBoundingClientRect();
+        const row = Math.max(0, Math.min(this.rows.length - 1,
+            Math.floor((this.viewport.scrollTop + (e.clientY - r.top)) / this.lineHeight) - this.viewStart));
+        const ch = Math.max(0, Math.min(this.docLineLen(row),
+            Math.round((e.clientX - r.left + this.viewport.scrollLeft - this.padding) / this.charWidth())));
+        return { row, ch };
+    }
+
     offsetFromDocPos(pos) {
         const local = pos.row - this.windowStart;
         const lines = this.textarea.value.split('\n');
@@ -786,33 +870,66 @@ class TextEditor {
     }
 
     // Выделение в координатах документа (до/после правки).
+    // Точки, упёршиеся в края окна, сохраняют свои doc-координаты,
+    // если они были вне окна (нативно их там не представить).
     docSelection() {
         const s = this.textarea.selectionStart, e = this.textarea.selectionEnd;
+        const len = this.textarea.value.length;
         const back = this.textarea.selectionDirection === 'backward';
-        return {
-            a: this.docPosFromOffset(back ? e : s),
-            h: this.docPosFromOffset(back ? s : e)
+        const decode = (off, stored) => {
+            if (stored) {
+                if (off === 0 && stored.row < this.windowStart) return { ...stored };
+                if (off === len && stored.row >= this.windowStart + this.windowCount) return { ...stored };
+            }
+            return this.docPosFromOffset(off);
         };
+        return { a: decode(back ? e : s, this.selA), h: decode(back ? s : e, this.selH) };
     }
 
     captureSelection() {
-        if (this.restoringSel || this.loading || !this.isOpen()) return;
+        if (this.restoringSel || this.loading || this.dragging || !this.isOpen()) return;
+        if (document.activeElement !== this.textarea) return;
+
         const s = this.textarea.selectionStart, e = this.textarea.selectionEnd;
+        const len = this.textarea.value.length;
+
+        // Нативное выделение совпадает с нашей проекцией — пользователь ничего не менял.
         if (this.selA && this.selH) {
-            const ps = this.offsetFromDocPos(this.selA), pe = this.offsetFromDocPos(this.selH);
-            if (s === Math.min(ps, pe) && e === Math.max(ps, pe)) return; // проекция нашего выделения, не пользовательский ввод
+            const p = this.selectionProjection();
+            if (s === p.s && e === p.e) {
+                const dir = this.textarea.selectionDirection;
+                if (p.s !== p.e && dir && dir !== p.dir) {
+                    const t = this.selA; this.selA = this.selH; this.selH = t;
+                }
+                return;
+            }
         }
+
         const back = this.textarea.selectionDirection === 'backward';
-        this.selA = this.docPosFromOffset(back ? e : s);
-        this.selH = this.docPosFromOffset(back ? s : e);
+        const anchorOff = back ? e : s, headOff = back ? s : e;
+
+        // Артефакт возврата фокуса/перерисовки: браузер схлопнул выделение
+        // в край окна без участия пользователя — не сбрасываем doc-выделение.
+        if (s === e && (s === 0 || s === len) && performance.now() - this.lastInputAt > 250) return;
+
+        // Точка, упёршаяся в край окна, сохраняет свои doc-координаты,
+        // если она была вне окна.
+        const decode = (off, stored) => {
+            if (stored) {
+                if (off === 0 && stored.row < this.windowStart) return { ...stored };
+                if (off === len && stored.row >= this.windowStart + this.windowCount) return { ...stored };
+            }
+            return this.docPosFromOffset(off);
+        };
+        this.selA = decode(anchorOff, this.selA);
+        this.selH = decode(headOff, this.selH);
     }
 
     restoreSelection() {
         if (!this.selA || !this.selH) return;
+        const { s, e, dir } = this.selectionProjection();
         this.restoringSel = true;
-        const s = this.offsetFromDocPos(this.selA), e = this.offsetFromDocPos(this.selH);
-        const dir = this.cmp(this.selA, this.selH) <= 0 ? 'forward' : 'backward';
-        this.textarea.setSelectionRange(Math.min(s, e), Math.max(s, e), dir);
+        this.textarea.setSelectionRange(s, e, dir);
         this.restoringSel = false;
     }
 
@@ -821,7 +938,9 @@ class TextEditor {
         const last = this.rows.length - 1;
         this.selA = { row: 0, ch: 0 };
         this.selH = { row: last, ch: this.docLineLen(last) };
-        this.restoreSelection();
+        this.scrollToRow(last);
+        this.renderWindow(this.chooseWindowStart(), true);
+        this.ensureCaretVisible();
     }
 
     docRangeText(a, b) {
@@ -864,18 +983,20 @@ class TextEditor {
 
     dragExtend(e) {
         if (!this.dragging || !this.isOpen()) return;
+        this.lastInputAt = performance.now();
         const r = this.viewport.getBoundingClientRect(), edge = 28;
         let dy = 0;
         if (e.clientY < r.top + edge) dy = e.clientY - (r.top + edge);
         else if (e.clientY > r.bottom - edge) dy = e.clientY - (r.bottom - edge);
-        if (!dy) return;
-        this.viewport.scrollTop = Math.max(0, Math.min(
-            this.viewport.scrollTop + dy * 0.6, this.container.scrollHeight - this.viewport.clientHeight));
-        const row = Math.max(0, Math.min(this.rows.length - 1,
-            Math.floor((this.viewport.scrollTop + (e.clientY - r.top)) / this.lineHeight) - this.viewStart));
-        const ch = Math.max(0, Math.round((e.clientX - r.left + this.viewport.scrollLeft - this.padding) / this.charWidth()));
-        this.selH = { row, ch: Math.min(ch, this.docLineLen(row)) };
-        this.renderWindow(this.chooseWindowStart(), true);
+        if (dy) {
+            this.viewport.scrollTop = Math.max(0, Math.min(
+                this.viewport.scrollTop + dy * 0.6,
+                this.container.scrollHeight - this.viewport.clientHeight));
+        }
+        this.selH = this.docPosFromMouse(e);
+        const next = this.chooseWindowStart();
+        if (next !== this.windowStart) this.renderWindow(next, true);  // restoreSelection внутри
+        else this.restoreSelection();
     }
 
     recordRowCells(rowIndex, newRow, caretBefore, caretAfter) {

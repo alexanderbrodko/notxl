@@ -3,293 +3,100 @@
 <head>
     <meta charset="utf-8">
     <title>Notxl - CSV editor</title>
-    <style>
-        body {
-            margin: 0;
-        }
-        .main-container {
-            width: 100vw;
-            height: 100vh;
-            overflow-y: hidden;
-        }
-        .scroll-container {
-            width: 100%;
-            height: 100%;
-            overflow: auto;
-            position: fixed;
-            top: 0;
-        }
-        .virtual-area {
-            position: relative;
-            min-width: 100%;
-            min-height: 100%;
-        }
-        .text-editor {
-            position: absolute;
-            display: block;
-            left: 0;
-            margin: 0;
-            padding: 1px 8px;
-            border: 0;
-            border-radius: 0;
-            overflow: hidden;
-            white-space: pre;
-            overflow-wrap: normal;
-            resize: none;
-            background: #fff;
-            color: #20252b;
-            outline: none;
-            font-family: monospace;
-            box-shadow: none;
-            tab-size: 4;
-            background-image: linear-gradient(0deg, #fff 50%, #f8faff 50%);
-            background-size: 1000px 64px;
-            letter-spacing: -0.2px;
-        }
-        .filter-list {
-            position: fixed;
-            bottom: 0;
-            padding: 15px;
-            box-sizing: border-box;
-            width: 100%;
-            pointer-events: none;
-        }
-        .filter-line {
-            white-space: nowrap;
-            pointer-events: auto;
-        }
-        .filter-add {
-            float: right;
-            outline: none;
-            cursor: pointer;
-            margin: 2px;
-            border: none;
-            padding: 6px;
-            border-radius: 2px;
-            background: #fa6;
-            pointer-events: auto;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-        .filter-add>i {
-            color: lightgray;
-            font-style: normal;
-        }
-        .filter-add>b {
-            color: #fb3636;
-            font-family: serif;
-            font-style: italic;
-        }
-        .filter-remove {
-            border-radius: 100px;
-            border: none;
-            margin: 6px -23px;
-            background: #fa6;
-            line-height: 12px;
-        }
-        .filter-remove:hover {
-            background: #fff;
-        }
-        .filter-title {
-            width: 80px;
-            padding: 6px;
-            text-align: right;
-            font-family: monospace;
-            color: #666;
-            display: inline-block;
-            background: #fa6;
-            border-top-left-radius: 2px;
-            border-bottom-left-radius: 2px;
-        }
-        .filter-input {
-            width: calc(100% - 320px);
-            background: #eee;
-            padding: 6px;
-            font-family: monospace;
-            box-sizing: border-box;
-            border: none;
-            outline: none;
-            margin-bottom: 1px;
-            border-top-right-radius: 2px;
-            border-bottom-right-radius: 2px;
-        }
-        .filter-input:focus {
-            background: #fea;
-        }
-        .filter-input.invalid {
-            background-color: #fdd;
-        }
-        .dropzone {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            color: silver;
-            text-align: center;
-            z-index: 9999;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            font-family: monospace;
-            font-size: 18px;
-        }
-        .drop-ready {
-            background: rgba(240, 240, 255, 0.8);
-        }
-        .progress-bar {
-            width: 200px;
-            height: 4px;
-            background: #fea;
-            border-radius: 2px;
-            overflow: hidden;
-        }
-        .progress-fill {
-            width: 0%;
-            height: 100%;
-            background: #fa6;
-        }
-        .select-columns-button {
-            position: fixed;
-            top: 10px;
-            right: 20px;
-            z-index: 1000;
-            background: #fa6;
-            border: none;
-            padding: 8px 12px;
-            border-radius: 4px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-        .select-columns-items {
-            position: absolute;
-            top: 100%;
-            right: 0;
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            padding: 10px;
-            max-height: 300px;
-            overflow-y: auto;
-            display: none;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            min-width: 200px;
-            text-align: left;
-        }
-        .select-columns-items-item {
-            display: flex;
-            align-items: center;
-            margin-bottom: 5px;
-            font-family: monospace;
-            font-size: 12px;
-        }
-        .merge-dialog {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: rgba(0,0,0,0.5);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-        }
-        .merge-dialog-content {
-            background: white;
-            padding: 20px;
-            border-radius: 4px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            width: 80%;
-            max-width: 600px;
-        }
-        .merge-textarea {
-            width: 100%;
-            height: 200px;
-            margin: 10px 0;
-            padding: 8px;
-            box-sizing: border-box;
-            font-family: monospace;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
-        .merge-dialog-buttons {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 15px;
-        }
-        .merge-button, .cancel-button {
-            padding: 6px 12px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        .merge-button {
-            background: #fa6;
-            font-weight: bold;
-        }
-        .merge-button:disabled {
-            background: #ccc;
-            cursor: not-allowed;
-        }
-        .cancel-button {
-            background: #eee;
-        }
-        ::selection {
-            background: #d2dbeb;
-        }
-        .generate-dialog .merge-dialog-content { max-height: 90vh; overflow-y: auto; }
-        .generate-row { display: flex; margin-bottom: 1px; }
-        .generate-label { padding: 6px; font-family: monospace; font-size: 13px; color: #666;
-            background: #fa6; border-top-left-radius: 2px; border-bottom-left-radius: 2px; white-space: nowrap; }
-        .generate-row .generate-label:not(:first-child) { margin-left: 8px; }
-        .generate-input { flex: 1; min-width: 0; background: #eee; padding: 6px; font-family: monospace;
-            font-size: 13px; box-sizing: border-box; border: none; outline: none;
-            border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
-        .generate-input:focus { background: #fea; }
-        .generate-input.invalid { background: #fdd; }
-        .generate-port { flex: 0 0 70px; }
-        .generate-prompt { height: 160px; resize: vertical; }
-        .generate-prompt:focus { background: #fea; outline: none; }
-        .generate-columns { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
-        .generate-column { border: none; background: #eee; color: #333; font-family: monospace;
-            font-size: 12px; padding: 3px 6px; border-radius: 2px; cursor: pointer; }
-        .generate-column:hover { background: #fa6; }
-        .generate-status { font-family: monospace; font-size: 12px; color: #999; padding: 4px 2px 0; }
-        .generate-status.ok { color: #3a3; }
-        .generate-status.err { color: #fb3636; }
-        select.generate-input { cursor: pointer; }
-        .sel-badge {
-            position: fixed; left: 20px; bottom: 18px; z-index: 1000;
-            font-family: monospace; font-size: 12px; color: #20252b;
-            background: #fa6; padding: 5px 10px; border-radius: 3px;
-            box-shadow: 0 2px 10px rgba(0,0,0,.15); pointer-events: none;
-            opacity: 0; transition: opacity .12s;
-        }
-        .sel-badge.on { opacity: 1; }
-    </style>
+    <link href="stylee.css" rel="stylesheet" />
 </head>
 <body>
     <div class="main-container"></div>
     <script src="text-editor.js"></script>
     <script>
-        // Окно генерации. Живет в app.generateDialog, строки берет из app.lines.
-        // Колбэки: onGenerateCell(lineN, colName, content), onServerError(err), onGenerateStop()
-        class GenerateDialog {
-            constructor(container = document.body) {
-                this.columns = [];
-                this.running = false;
-                this.stopped = false;
-                this.onGenerateCell = null;
-                this.onServerError = null;
-                this.onGenerateStop = null;
-
+        // Scaffold (overlay + content + buttons), Esc/Ctrl+Enter/backdrop, фокус,
+        // единый паттерн "ошибка/счётчик на кнопке", общие данные.
+        class Dialog {
+            constructor(container, opts = {}) {
+                this.opts = opts;
                 this.dialog = document.createElement('div');
-                this.dialog.className = 'merge-dialog generate-dialog';
+                this.dialog.className = 'merge-dialog ' + (opts.className || '');
                 this.dialog.style.display = 'none';
+                const primaryBtn = opts.primary === null ? '' :
+                    `<button class="merge-button dlg-primary" title="Ctrl+Enter" disabled>${opts.primary || 'OK'}</button>`;
                 this.dialog.innerHTML = `
-                    <div class="merge-dialog-content">
+                    <div class="merge-dialog-content"${opts.contentStyle ? ` style="${opts.contentStyle}"` : ''}>
+                        ${opts.body || ''}
+                        <div class="merge-dialog-buttons">
+                            ${primaryBtn}
+                            <button class="cancel-button dlg-cancel">${opts.cancel || 'Cancel'}</button>
+                        </div>
+                    </div>`;
+                container.appendChild(this.dialog);
+
+                this.primary = this.q('.dlg-primary');
+                this.primary?.addEventListener('click', () => this.onPrimary?.());
+                this.q('.dlg-cancel').addEventListener('click', () => this.hide());
+                this.dialog.addEventListener('click', e => { if (e.target === this.dialog) this.hide(); });
+                this.dialog.addEventListener('keydown', e => {
+                    e.stopPropagation();
+                    if (e.key === 'Escape') { e.preventDefault(); this.hide(); }
+                    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.onPrimary?.(); }
+                    else if (opts.enterOnInput && e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'INPUT') {
+                        e.preventDefault(); this.onPrimary?.();
+                    }
+                });
+                this.dialog.addEventListener('dragstart', e => e.preventDefault());
+                this.dialog.addEventListener('drop', e => e.preventDefault());
+            }
+
+            q(s) { return this.dialog.querySelector(s); }
+
+            // единый паттерн: ошибка на заблокированной кнопке, иначе рабочий label
+            button(err, label) {
+                if (!this.primary) return;
+                this.primary.disabled = !!err;
+                this.primary.textContent = err || label;
+            }
+
+            scheduleUpdate(ms = 120) {
+                clearTimeout(this._t);
+                this._t = setTimeout(() => this.update?.(), ms);
+            }
+
+            show() {
+                this.dialog.style.display = 'flex';
+                this.onShow?.();
+                setTimeout(() => this.q(this.opts.focus)?.focus(), 100);
+            }
+            hide() {
+                this.dialog.style.display = 'none';
+                this.onHide?.();
+            }
+
+            static unquote(v) {
+                v = String(v ?? '');
+                return v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"'
+                    ? v.slice(1, -1).replace(/""/g, '"') : v;
+            }
+            static quote(v) {
+                v = String(v ?? '');
+                return /[,"\t;|\n]/.test(v) || (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"')
+                    ? '"' + v.replace(/"/g, '""') + '"' : v;
+            }
+            rows() {
+                const lines = app.lines || [];
+                const v = app.filterList?.visibleIndices;
+                return v ? v.slice(1) : Array.from({ length: Math.max(0, lines.length - 1) }, (_, i) => i + 1);
+            }
+            hiddenColumns() {
+                return app.tableView?.hiddenColumns || app.columnSelector?.getHiddenColumns() || [];
+            }
+        }
+
+        class GenerateDialog extends Dialog {
+            constructor(container = document.body) {
+                super(container, {
+                    className: 'generate-dialog',
+                    primary: 'Generate',
+                    focus: '.generate-prompt',
+                    enterOnInput: true,
+                    body: `
                         <div class="generate-row">
                             <span class="generate-label">IP:</span>
                             <input class="generate-input generate-ip" value="127.0.0.1" placeholder="127.0.0.1" spellcheck="false">
@@ -302,71 +109,81 @@
                             <span class="generate-label">Key:</span>
                             <input class="generate-input generate-key" type="password" placeholder="api key" spellcheck="false">
                         </div>
-                        <div class="generate-status">server: —</div>
                         <textarea class="merge-textarea generate-prompt" spellcheck="false"
-                            placeholder="Наш продукт %Product%. Страна происхождения %Country%. Это %Description%. Надо придумать слоган для него.&#10;&#10;Напиши ТОЛЬКО слоган без форматирования."></textarea>
+                            placeholder="Our product is %Product%. Country of origin is %Country%. It is %Description%. Come up with a slogan for it.&#10;&#10;Write ONLY the slogan, without formatting."></textarea>
                         <div class="generate-columns"></div>
                         <div class="generate-row">
                             <span class="generate-label">Output:</span>
                             <input class="generate-input generate-output" placeholder="new column name" spellcheck="false">
-                        </div>
-                        <div class="merge-dialog-buttons">
-                            <button class="merge-button generate-start" title="Ctrl+Enter" disabled>Generate</button>
-                            <button class="cancel-button generate-cancel">Cancel</button>
-                        </div>
-                    </div>
-                `;
-                container.appendChild(this.dialog);
+                            <label><input type="checkbox" class="generate-overwrite"> Overwrite</label>
+                            <label><input type="checkbox" class="generate-think"> Think</label>
+                            <label><input type="range" min="0" max="1" step="0.1" value="0.2" class="generate-temp"> Temp</label>
+                        </div>`
+                });
 
-                const q = s => this.dialog.querySelector(s);
-                this.ip = q('.generate-ip');
-                this.port = q('.generate-port');
-                this.model = q('.generate-model');
-                this.key = q('.generate-key');
-                this.prompt = q('.generate-prompt');
-                this.output = q('.generate-output');
-                this.columnsDiv = q('.generate-columns');
-                this.startBtn = q('.generate-start');
-                this.statusDiv = q('.generate-status');
+                this.columns = [];
+                this.running = false;
+                this.stopped = false;
+                this.probeState = 'idle';
+                this.probeMsg = '';
+                this.probeBusy = false;
+                this._poll = null;
+                this.onGenerateCell = null;
+                this.onGenerateProgress = null;
+                this.onServerError = null;
+                this.onGenerateStop = null;
+
+                this.ip = this.q('.generate-ip');
+                this.port = this.q('.generate-port');
+                this.model = this.q('.generate-model');
+                this.key = this.q('.generate-key');
+                this.prompt = this.q('.generate-prompt');
+                this.output = this.q('.generate-output');
+                this.columnsDiv = this.q('.generate-columns');
+                this.overwrite = this.q('.generate-overwrite');
+                this.think = this.q('.generate-think');
+                this.temp = this.q('.generate-temp');
 
                 this.dialog.addEventListener('input', e => {
-                    this.validate();
-                    if ([this.ip, this.port, this.key].includes(e.target)) this.scheduleProbe();
+                    this.scheduleUpdate(80);
+                    const serverField = e.target === this.ip || e.target === this.port || e.target === this.key;
+                    if (serverField || this.probeState !== 'ok') this.scheduleProbe();
                 });
-                this.startBtn.addEventListener('click', () => this.start());
-                q('.generate-cancel').addEventListener('click', () => this.hide());
-                this.dialog.addEventListener('click', e => {
-                    if (e.target === this.dialog) this.hide();
-                });
+                this.overwrite.addEventListener('change', () => this.update());
 
-                // stopPropagation — чтобы не срабатывали горячие клавиши приложения
-                this.dialog.addEventListener('keydown', e => {
-                    e.stopPropagation();
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        this.hide();
-                    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                        e.preventDefault();
-                        this.start();
-                    } else if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'INPUT') {
-                        e.preventDefault();
-                        this.start();
-                    }
-                });
-
-                this.dialog.addEventListener('dragstart', e => e.preventDefault());
-                this.dialog.addEventListener('drop', e => e.preventDefault());
+                this.onShow = () => {
+                    this.updateColumns();
+                    this.probeState = 'checking';
+                    this.update();
+                    this.probe();
+                    this.startPoll();
+                };
+                this.onHide = () => {
+                    this.stopPoll();
+                    if (!this.running) this.onGenerateStop?.();
+                };
+                this.onPrimary = () => this.start();
 
                 this.loadSettings();
-                this.validate();
+                this.update();
+            }
+
+            startPoll() {
+                this.stopPoll();
+                this._poll = setInterval(() => {
+                    if (this.isVisible() && !this.probeBusy) this.probe(true);
+                }, 2000);
+            }
+
+            stopPoll() {
+                clearInterval(this._poll); this._poll = null;
             }
 
             setColumns(columns) {
                 this.columns = (columns || []).map(c => String(c).trim());
                 this.updateColumns();
-                this.validate();
+                this.update();
             }
-
             updateColumns() {
                 this.columnsDiv.innerHTML = '';
                 this.columnsDiv.style.display = this.columns.length ? 'flex' : 'none';
@@ -379,7 +196,6 @@
                     this.columnsDiv.appendChild(chip);
                 }
             }
-
             insertPlaceholder(name) {
                 const ta = this.prompt, token = '%' + name + '%';
                 const start = ta.selectionStart ?? ta.value.length;
@@ -387,82 +203,71 @@
                 ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
                 ta.selectionStart = ta.selectionEnd = start + token.length;
                 ta.focus();
-                this.validate();
+                this.update();
             }
-
-            validate() {
-                const output = this.output.value.trim();
-                const outputOk = output !== '' && !this.columns.includes(output);
-                this.output.classList.toggle('invalid', output !== '' && !outputOk);
-
-                const portStr = this.port.value.trim();
-                const portOk = /^\d+$/.test(portStr) && +portStr > 0 && +portStr < 65536;
-                this.port.classList.toggle('invalid', portStr !== '' && !portOk);
-
-                const ok = outputOk && portOk &&
-                    this.ip.value.trim() !== '' &&
-                    this.prompt.value.trim() !== '';
-                this.startBtn.disabled = !ok;
-                return ok;
-            }
-
-            show() {
-                this.updateColumns();
-                this.validate();
-                this.dialog.style.display = 'flex';
-                this.probe();
-                setTimeout(() => this.prompt.focus(), 100);
-            }
-
-            hide() {
-                this.dialog.style.display = 'none';
-                // Окно закрыли без генерации — сбрасываем кнопку (иначе висит 'Generation...')
-                if (!this.running) this.onGenerateStop?.();
-            }
-
-            // ---------- сервер ----------
 
             baseUrl() {
                 let base = this.ip.value.trim().replace(/\/+$/, '');
                 if (!/^https?:\/\//i.test(base)) base = 'http://' + base + ':' + this.port.value.trim();
                 return base.replace(/\/v1$/i, '');
             }
-
-            headers() {
-                const h = { 'Content-Type': 'application/json' };
-                const key = this.key.value.trim();
-                if (key) h['Authorization'] = 'Bearer ' + key;
+            
+            headers(forProbe = false) {
+                const h = {};
+                if (!forProbe) h['Content-Type'] = 'application/json';
+                const k = this.key.value.trim();
+                if (k) h['Authorization'] = 'Bearer ' + k;
                 return h;
             }
-
-            setStatus(kind, text) {
-                this.statusDiv.className = 'generate-status' + (kind ? ' ' + kind : '');
-                this.statusDiv.textContent = text;
+            
+            isVisible() {
+                return this.dialog.style.display !== 'none';
             }
 
-            scheduleProbe() {
-                clearTimeout(this.probeTimer);
-                this.probeTimer = setTimeout(() => this.probe(), 500);
+            scheduleProbe(ms = 500) {
+                clearTimeout(this._p);
+                this._p = setTimeout(() => this.probe(), ms);
             }
 
-            async probe() {
+            async probe(silent = false) {
+                if (silent && this.probeBusy) return;          // не перебиваем ручную пробу
                 this.probeAbort?.abort();
                 const ctrl = this.probeAbort = new AbortController();
-                const timer = setTimeout(() => ctrl.abort(), 5000);
-                this.setStatus('', 'server: checking…');
+                const timer = setTimeout(() => ctrl.abort(), 8000);
+                this.probeBusy = true;
+                
+                if (!silent) {
+                    this.probeState = 'checking';
+                    this.update();
+                }
+
                 try {
-                    const res = await fetch(this.baseUrl() + '/v1/models', { headers: this.headers(), signal: ctrl.signal });
+                    const res = await fetch(this.baseUrl() + '/v1/models', { headers: this.headers(true), signal: ctrl.signal });
                     if (this.probeAbort !== ctrl) return;
-                    if (!res.ok) throw new Error(res.status === 401 ? 'HTTP 401 (key?)' : 'HTTP ' + res.status);
+                    if (!res.ok) {
+                        throw new Error(res.status === 401 ? 'HTTP 401 (key?)' : 'HTTP ' + res.status);
+                    }
+
                     const data = await res.json();
                     const models = (data.data || data.models || []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
-                    this.fillModels(models);
-                    this.setStatus('ok', 'server: online · ' + models.length + ' models');
+                    const was = this.probeState;
+                    if (!silent || was !== 'ok') {
+                        this.fillModels(models);
+                    }
+
+                    this.probeState = 'ok'; this.probeMsg = '';
+                    if (was !== 'ok') this.update();           // обновляем UI только при смене состояния
                 } catch (e) {
-                    if (this.probeAbort !== ctrl) return;
-                    this.setStatus('err', 'server: offline · ' + (e.name === 'AbortError' ? 'timeout' : e.message));
+                    if (this.probeAbort !== ctrl) return;      // устаревшая/перебитая проба
+                    this.probeState = 'err';
+                    this.probeMsg = 'Offline: ' + (e.name === 'AbortError' ? 'timeout' : e.message);
+                    this.update();                             // сервер упал → кнопка блокируется сразу
                 } finally {
                     clearTimeout(timer);
+                    if (this.probeAbort === ctrl) {
+                        this.probeBusy = false;
+                        if (!silent) this.update();
+                    }
                 }
             }
 
@@ -474,21 +279,30 @@
                     return;
                 }
                 for (const id of models) this.model.appendChild(new Option(id, id));
-                if (models.includes(wanted)) this.model.value = wanted; // иначе остается первая
+                if (models.includes(wanted)) this.model.value = wanted;
                 this.savedModel = this.model.value;
             }
 
             async request(prompt) {
                 this.abort = new AbortController();
-                const body = { messages: [{ role: 'user', content: prompt }], stream: false };
+                const body = {
+                    messages: [
+                        {
+                            role: 'user',
+                            content: prompt
+                        }
+                    ],
+                    stream: false,
+                    temperature: parseFloat(this.temp.value),
+                    chat_template_kwargs: {
+                        enable_thinking: this.think.checked
+                    }
+                };
                 const model = this.model.value.trim();
                 if (model) body.model = model;
-
                 const res = await fetch(this.baseUrl() + '/v1/chat/completions', {
-                    method: 'POST',
-                    headers: this.headers(),
-                    body: JSON.stringify(body),
-                    signal: this.abort.signal
+                    method: 'POST', headers: this.headers(),
+                    body: JSON.stringify(body), signal: this.abort.signal
                 });
                 const data = await res.json().catch(() => null);
                 if (!res.ok) throw new Error(data?.error?.message || 'HTTP ' + res.status);
@@ -497,49 +311,100 @@
                 return content;
             }
 
-            // ---------- генерация ----------
-
             unquote(v) {
                 v = String(v ?? '');
                 return v.length > 1 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1).replace(/""/g, '"') : v;
             }
-
-            // Ответ -> ячейка: одна строка, кавычки по правилам парсера
             formatCell(text) {
-                text = String(text).replace(/[\r\n]+/g, ' ').trim();
-                text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');   // **bold**, __bold__
-                text = text.replace(/\*(.*?)\*/g, '$1');          // *italic*
-                text = text.replace(/[*`#]/g, '');                // одиночные остатки markdown
-                text = text.replace(/^["'«»„“”]+|["'«»„“”]+$/g, '').trim(); // кавычки по краям
+                text = String(text ?? '').trim();
+                text = text.replace(/[\r\n]+/g, '\\n');
+                text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');
+                text = text.replace(/\*(.*?)\*/g, '$1');
+                text = text.replace(/[*`#]/g, '');
+                text = text.replace(/^["'«»„“”]+|["'«»„“”]+$/g, '').trim();
                 return /[,"\t;|]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
             }
 
+            getGenerationPlan() {
+                const output = this.output.value.trim();
+                const lines = app.lines || [];
+                const header = lines[0] || [];
+                const colIndex = header.findIndex(h => String(h).trim() === output);
+
+                const visible = app.filterList?.visibleIndices;
+                const candidateRows = visible
+                    ? visible.slice(1)
+                    : Array.from({ length: lines.length - 1 }, (_, i) => i + 1);
+
+                if (!output || candidateRows.length === 0) return { type: 'none', rows: [] };
+                if (colIndex === -1) return { type: 'new', rows: candidateRows };
+
+                const overwrite = this.overwrite.checked;
+                const rows = [];
+                for (const i of candidateRows) {
+                    const row = lines[i] || [];
+                    const val = colIndex < row.length ? row[colIndex] : '';
+                    if (overwrite || !this.unquote(val).trim()) rows.push(i);
+                }
+                return { type: 'existing', rows, colIndex };
+            }
+
+            // Валидация + состояние probe + план → единая кнопка
+            update() {
+                const portStr = this.port.value.trim();
+                const portOk = /^\d+$/.test(portStr) && +portStr > 0 && +portStr < 65536;
+                this.port.classList.toggle('invalid', portStr !== '' && !portOk);
+
+                let err = '';
+                if (!this.ip.value.trim()) err = 'Set server IP';
+                else if (!portOk) err = 'Bad port';
+                else if (!this.prompt.value.trim()) err = 'Write prompt';
+                else if (!this.output.value.trim()) err = 'Set output column';
+                if (err) { this.button(err); return; }
+
+                if (this.running) { this.button('Generation…'); return; }
+                if (this.probeState === 'checking') { this.button('Checking server…'); return; }
+                if (this.probeState !== 'ok') { this.button(this.probeMsg || 'Server offline'); return; }
+
+                const plan = this.getGenerationPlan();
+                if (plan.type === 'none' || !plan.rows.length) { this.button('Nothing to generate'); return; }
+                const out = this.output.value.trim();
+                this.button('', plan.type === 'new'
+                    ? `Generate ${plan.rows.length} → new '${out}'`
+                    : `${this.overwrite.checked ? 'Overwrite' : 'Fill'} ${plan.rows.length} in '${out}'`);
+            }
+
             async start() {
-                if (this.running || !this.validate()) return;
+                if (this.running || this.primary?.disabled) return;
+                const plan = this.getGenerationPlan();
                 const lines = app.lines;
-                if (!lines || lines.length < 2) return;
+                if (!lines || lines.length < 2 || plan.type === 'none' || !plan.rows.length) return;
 
                 const output = this.output.value.trim();
                 const template = this.prompt.value;
                 const colIndex = {};
                 lines[0].forEach((h, j) => colIndex[String(h).trim()] = j);
 
+                const rowsToGenerate = plan.rows.slice();
                 this.saveSettings();
                 this.stopped = false;
                 this.running = true;
+                this.update();
                 this.hide();
 
-                let error = null;
+                const total = rowsToGenerate.length;
+                let progress = 0, error = null;
                 try {
-                    for (let i = 1; i < lines.length && !this.stopped; i++) {
+                    for (const i of rowsToGenerate) {
+                        if (this.stopped) break;
                         const prompt = template.replace(/%([\p{L}\p{N}_][\p{L}\p{N}_ ]*)%/gu,
                             (m, name) => this.unquote(lines[i][colIndex[name.trim()]] ?? ''));
                         const answer = await this.request(prompt);
                         this.onGenerateCell?.(i, output, this.formatCell(answer));
+                        progress++;
+                        this.onGenerateProgress?.(total, progress);
                     }
-                } catch (e) {
-                    if (!this.stopped) error = e;   // AbortError от stop() — не ошибка сервера
-                }
+                } catch (e) { if (!this.stopped) error = e; }
                 this.running = false;
                 if (error) this.onServerError?.(error);
                 else this.onGenerateStop?.();
@@ -551,8 +416,6 @@
                 this.hide();
             }
 
-            // ---------- настройки ----------
-
             loadSettings() {
                 try {
                     const s = JSON.parse(localStorage.getItem('notxl-generate') || '{}');
@@ -562,7 +425,6 @@
                     if (s.key) this.key.value = s.key;
                 } catch (e) {}
             }
-
             saveSettings() {
                 try {
                     localStorage.setItem('notxl-generate', JSON.stringify({
@@ -573,7 +435,316 @@
             }
         }
 
-        // Утилиты для работы с CSV
+        class ReplaceDialog extends Dialog {
+            constructor(container = document.body) {
+                super(container, {
+                    className: 'replace-dialog',
+                    primary: 'Replace',
+                    focus: '.replace-find',
+                    body: `
+                        <div class="generate-action">Find any line of this:</div>
+                        <textarea class="merge-textarea replace-textarea replace-find" rows="4" spellcheck="false"
+                            placeholder="apple&#10;banana&#10;cherry"></textarea>
+                        <div class="generate-action">Replace to any line of this:</div>
+                        <textarea class="merge-textarea replace-textarea replace-with" rows="4" spellcheck="false"
+                            placeholder="fruit&#10;berry"></textarea>
+                        <label><input type="checkbox" class="replace-case"> Case sensitive</label>
+                        <label><input type="checkbox" class="replace-delete"> Add empty replacement (deletion)</label>`
+                });
+                this.onReplace = null;
+                this.find = this.q('.replace-find');
+                this.repl = this.q('.replace-with');
+                this.caseBox = this.q('.replace-case');
+                this.deleteBox = this.q('.replace-delete');
+
+                this.dialog.addEventListener('input', () => this.scheduleUpdate());
+                this.caseBox.addEventListener('change', () => this.update());
+                this.deleteBox.addEventListener('change', () => this.update());
+                this.onPrimary = () => this.apply();
+                this.onShow = () => this.update();
+            }
+
+            static parseFinds(text) {
+                return String(text || '').split('\n').map(s => s.trim()).filter(Boolean)
+                    .sort((a, b) => b.length - a.length);
+            }
+            static parseVariants(text) {
+                return String(text ?? '').split('\n').filter(s => s.trim() !== '');
+            }
+            static makeRegex(finds, caseSensitive) {
+                if (!finds.length) return null;
+                const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return new RegExp(finds.map(esc).join('|'), caseSensitive ? 'g' : 'gi');
+            }
+            static scan(lines, rows, re, variants, dry, hidden) {
+                const cells = []; let hits = 0, touched = 0;
+                if (!re || !variants.length) return { cells, hits, touched };
+                for (const i of rows) {
+                    const row = lines[i]; if (!row) continue;
+                    let rowHits = 0;
+                    for (let j = 0; j < row.length; j++) {
+                        if (hidden && hidden[j]) continue;
+                        const raw = ReplaceDialog.unquote(row[j]);
+                        if (!raw) continue;
+                        let n = 0;
+                        const next = raw.replace(re, () => {
+                            n++;
+                            return variants[(Math.random() * variants.length) | 0];
+                        });
+                        if (!n) continue;
+                        hits += n; rowHits += n;
+                        if (!dry && next !== raw) cells.push({ i, j, value: ReplaceDialog.quote(next) });
+                    }
+                    if (rowHits) touched++;
+                }
+                return { cells, hits, touched };
+            }
+
+            variants() {
+                const base = ReplaceDialog.parseVariants(this.repl.value);
+                return this.deleteBox.checked ? base.concat('') : base;
+            }
+
+            update() {
+                const finds = ReplaceDialog.parseFinds(this.find.value);
+                const variants = this.variants();
+                const re = ReplaceDialog.makeRegex(finds, this.caseBox.checked);
+
+                let err = '';
+                if (!finds.length) err = 'Write phrases to find';
+                else if (!variants.length) err = 'Write replacement';
+
+                let hits = 0;
+                if (!err) {
+                    hits = ReplaceDialog.scan(app.lines || [], this.rows(), re, variants, true, this.hiddenColumns()).hits;
+                    if (!hits) err = 'No matches';
+                }
+                const onlyDelete = variants.length === 1 && variants[0] === '';
+                this.button(err, onlyDelete ? `Delete ${hits}` : `Replace ${hits}`);
+            }
+
+            apply() {
+                if (app.textEditor?.dirty && app.textEditor.applyChanges() === false) return;
+                const finds = ReplaceDialog.parseFinds(this.find.value);
+                const variants = this.variants();
+                const re = ReplaceDialog.makeRegex(finds, this.caseBox.checked);
+                if (!re || !variants.length) return;
+                const { cells, hits } = ReplaceDialog.scan(app.lines || [], this.rows(), re, variants, false, this.hiddenColumns());
+                if (!cells.length) { this.update(); return; }
+                this.onReplace?.(cells);
+                this.hide();
+                console.log('replace: ' + hits + ' matches, ' + cells.length + ' cells changed');
+            }
+        }
+
+        class MergeColumnsDialog extends Dialog {
+            constructor(container = document.body) {
+                super(container, {
+                    className: 'merge-columns-dialog',
+                    primary: 'Merge',
+                    focus: '.merge-from',
+                    body: `
+                        <div class="generate-action">Move values from one column into another (visible rows).</div>
+                        <div class="generate-row">
+                            <span class="generate-label">From:</span>
+                            <select class="generate-input merge-from"></select>
+                            <span class="generate-label">To:</span>
+                            <select class="generate-input merge-to"></select>
+                        </div>
+                        <label><input type="checkbox" class="merge-replace"> Replace existing values</label>
+                        <label><input type="checkbox" class="merge-remove"> Remove source column after merge</label>`
+                });
+
+                this.from = this.q('.merge-from');
+                this.to = this.q('.merge-to');
+                this.replaceBox = this.q('.merge-replace');
+                this.removeBox = this.q('.merge-remove');
+
+                this.from.addEventListener('change', () => this.update());
+                this.to.addEventListener('change', () => this.update());
+                this.replaceBox.addEventListener('change', () => this.update());
+                this.removeBox.addEventListener('change', () => this.update());
+                this.onPrimary = () => this.apply();
+                this.onShow = () => { this.fillSelects(); this.update(); };
+            }
+
+            columns() {
+                return (app.lines?.[0] || []).map((h, i) => ({ i, name: String(h).trim() }));
+            }
+            fillSelects() {
+                const cols = this.columns();
+                const keepF = this.from.value, keepT = this.to.value;
+                const counts = {};
+                cols.forEach(c => counts[c.name] = (counts[c.name] || 0) + 1);
+                for (const sel of [this.from, this.to]) {
+                    sel.innerHTML = '';
+                    for (const c of cols)
+                        sel.appendChild(new Option(counts[c.name] > 1 ? `${c.name} (${c.i + 1})` : c.name, String(c.i)));
+                }
+                const has = v => cols.some(c => String(c.i) === v);
+                this.from.value = has(keepF) ? keepF : (cols[0] ? String(cols[0].i) : '');
+                this.to.value = has(keepT) ? keepT : (cols[1] ? String(cols[1].i) : (cols[0] ? String(cols[0].i) : ''));
+                if (this.from.value === this.to.value && cols.length > 1) this.to.value = String(cols[1].i);
+            }
+
+            plan() {
+                const cols = this.columns();
+                const from = +this.from.value, to = +this.to.value;
+                const rows = this.rows();
+                const replace = this.replaceBox.checked;
+                let fill = 0, over = 0, skipFilled = 0, emptySrc = 0;
+                if (cols.length && from !== to) {
+                    for (const i of rows) {
+                        const row = app.lines[i] || [];
+                        const s = MergeColumnsDialog.unquote(row[from] ?? '');
+                        if (!s.trim()) { emptySrc++; continue; }
+                        const t = MergeColumnsDialog.unquote(row[to] ?? '');
+                        if (!t.trim()) fill++;
+                        else if (replace) over++;
+                        else skipFilled++;
+                    }
+                }
+                return {
+                    cols, from, to,
+                    fromName: app.lines[0]?.[from],
+                    toName: app.lines[0]?.[to],
+                    rows, replace, fill, over, skipFilled, emptySrc,
+                    moves: fill + over
+                };
+            }
+
+            update() {
+                const p = this.plan();
+                const remove = this.removeBox.checked;
+                let err = '';
+                if (!p.cols.length) err = 'No columns';
+                else if (p.from === p.to) err = 'Same column';
+                else if (p.moves === 0 && !remove) err = 'Nothing to move';
+                const label = p.moves
+                    ? `Merge ${p.moves} cells`
+                    : (remove ? `Remove column '${p.fromName}'` : `All filled in '${p.toName}'`);
+                this.button(err, label);
+            }
+
+            apply() {
+                if (app.textEditor?.dirty && app.textEditor.applyChanges() === false) return;
+                const p = this.plan();
+                if (!p.cols.length || p.from === p.to) return;
+                const remove = this.removeBox.checked;
+                if (p.moves === 0 && !remove) { this.update(); return; }
+
+                let changed = 0;
+                for (const i of p.rows) {
+                    const row = app.lines[i];
+                    if (!row) continue;
+                    const srcRaw = row[p.from] ?? '';
+                    if (!MergeColumnsDialog.unquote(srcRaw).trim()) continue;
+                    const tgtRaw = row[p.to] ?? '';
+                    const tgtEmpty = !MergeColumnsDialog.unquote(tgtRaw).trim();
+                    if (p.replace || tgtEmpty) {
+                        while (row.length <= p.to) row.push('');
+                        row[p.to] = srcRaw;
+                        changed++;
+                    }
+                }
+                if (remove) {
+                    const srcName = p.cols[p.from]?.name;
+                    for (const row of app.lines) if (row) row.splice(p.from, 1);
+                    if (srcName !== undefined) app.columnSelector.hidden.delete(srcName);
+                    app.docId++;
+                }
+                app.filterList.invalidate();
+                app.filterList.refilter();
+                app.saveState();
+                this.hide();
+                console.log(`merge: ${changed} cells moved${remove ? ', source column removed' : ''}`);
+            }
+        }
+
+        class AuditDialog extends Dialog {
+            constructor(container = document.body) {
+                super(container, {
+                    className: 'audit-dialog',
+                    primary: null,
+                    cancel: 'Close',
+                    contentStyle: 'width:min(960px,94vw);max-width:94vw',
+                    body: `<textarea class="audit-results" wrap="off"
+                        style="width:100%;box-sizing:border-box;height:60vh;min-height:300px;resize:vertical;font:12px monospace;white-space:pre;overflow:auto"></textarea>`
+                });
+
+                this.results = this.q('.audit-results');
+                this.results.readOnly = true;
+                this.results.spellcheck = false;
+                this.onPrimary = () => this.update();
+                this.onShow = () => this.update();
+            }
+
+            fullText(i) {
+                const row = app.lines[i] || [], hidden = this.hiddenColumns(), cells = [];
+                for (let j = 0; j < row.length; j++)
+                    if (!hidden[j]) cells.push(AuditDialog.unquote(row[j]));
+                return cells.join('\n');
+            }
+
+            update() {
+                const rows = this.rows();
+                if (!rows.length) { this.results.value = 'No visible rows.'; return; }
+                const texts = rows.map(i => this.fullText(i));
+                const N = texts.length;
+                const CAP = 20;
+                const minShare = Math.max(2, Math.ceil(N * 0.01));
+                const norm = t => String(t).toLowerCase().replace(/ё/g, 'е')
+                    .replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+                const push = (m, k, v) => { let a = m.get(k); if (!a) { a = []; m.set(k, a); } a.push(v); };
+
+                const norms = texts.map(norm);
+                const toks = norms.map(t => t.match(/[\p{L}#]+/gu) || []);
+                const df = new Map();
+                for (const ws of toks) for (const w of new Set(ws)) df.set(w, (df.get(w) || 0) + 1);
+                const rareN = Math.max(2, Math.round(N ** 0.6));
+
+                const exact = new Map(); norms.forEach((t, i) => push(exact, t, i));
+                const skels = toks.map(ws => ws.map(w => df.get(w) < rareN ? '⟨x⟩' : w).join(' '));
+                const skelMap = new Map(); skels.forEach((s, i) => push(skelMap, s, i));
+
+                const sentMap = new Map();
+                for (const t of texts)
+                    for (const s of t.split(/(?<=[.!?])\s+|\n/)) {
+                        const n = norm(s);
+                        if (n.length > 3) sentMap.set(n, (sentMap.get(n) || 0) + 1);
+                    }
+
+                const dupRows = N - exact.size;
+                let H = 0; for (const g of skelMap.values()) { const p = g.length / N; H -= p * Math.log(p); }
+                const eff = Math.exp(H);
+                const skelTop = [...skelMap.values()].sort((a, b) => b.length - a.length);
+                const top10 = skelTop.slice(0, 10).reduce((s, g) => s + g.length, 0);
+
+                const R = [];
+                R.push(`ROWS ${N} · unique ${exact.size} (${(100 * exact.size / N).toFixed(1)}%) · exact-dup rows ${dupRows} (${(100 * dupRows / N).toFixed(1)}%)`);
+                R.push(`TEMPLATES ${skelMap.size} skeletons · effective diversity ${eff.toFixed(1)} · top-10 cover ${(100 * top10 / N).toFixed(1)}%`);
+                R.push(`SENTENCES ${sentMap.size} unique`);
+                R.push('');
+                R.push('== EXACT DUPLICATES ==');
+                const dupG = [...exact.values()].filter(g => g.length > 1).sort((a, b) => b.length - a.length).slice(0, CAP);
+                if (!dupG.length) R.push('(none)');
+                for (const g of dupG) R.push(`×${g.length}: ${texts[g[0]]}`);
+                R.push('');
+                R.push('== OVERUSED TEMPLATES (≥1% rows) ==');
+                const skelBig = skelTop.filter(g => g.length >= minShare).slice(0, CAP);
+                if (!skelBig.length) R.push('(none)');
+                for (const g of skelBig) R.push(`×${g.length} (${(100 * g.length / N).toFixed(1)}%): ${skels[g[0]]}`);
+                R.push('');
+                R.push('== OVERUSED SENTENCES (≥1% rows) ==');
+                const sentBig = [...sentMap.entries()].filter(([, c]) => c >= minShare).sort((a, b) => b[1] - a[1]).slice(0, CAP);
+                if (!sentBig.length) R.push('(none)');
+                for (const [s, c] of sentBig) R.push(`×${c} (${(100 * c / N).toFixed(1)}%): ${s}`);
+
+                this.results.value = R.join('\n');
+                this.results.scrollTop = 0;
+            }
+        }
+
         class CSVParser {
             static parseCSV(text) {
                 text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -604,15 +775,11 @@
                         currentField += char;
                     }
                 }
-                // Хвост без завершающего перевода строки, включая пустую последнюю ячейку
                 if (currentField !== '' || currentLine.length > 0) {
                     currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
-
-                // Отбрасываем полностью пустые строки (которые парсятся как [''])
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-
                 return this.normalizeQuoting(lines);
             }
 
@@ -638,12 +805,9 @@
                         currentField = '';
                     } else if (char === '\n' && !inQuotes) {
                         currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
-
-                        // Убираем фиктивные пустые ячейки, созданные крайними '|' в Markdown
                         if (currentLine.length >= 2 && currentLine[0] === '' && currentLine[currentLine.length - 1] === '') {
                             currentLine = currentLine.slice(1, -1);
                         }
-
                         lines.push(currentLine);
                         currentLine = [];
                         currentField = '';
@@ -659,19 +823,15 @@
                     }
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
-
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-
                 return this.normalizeQuoting(lines);
             }
 
             static normalizeQuoting(lines) {
                 if (!lines.length) return lines;
-
                 let numCols = 0;
                 for (const row of lines) numCols = Math.max(numCols, row.length);
                 const needQuotes = new Array(numCols).fill(false);
-
                 for (let i = 1; i < lines.length; i++) {
                     for (let j = 0; j < lines[i].length && j < numCols; j++) {
                         const val = String(lines[i][j] || '');
@@ -680,7 +840,6 @@
                         }
                     }
                 }
-
                 for (let i = 1; i < lines.length; i++) {
                     for (let j = 0; j < lines[i].length && j < numCols; j++) {
                         if (needQuotes[j]) {
@@ -691,12 +850,11 @@
                         }
                     }
                 }
-
                 return lines;
             }
         }
 
-        // Панель фильтра и кнопка AI-генерации.
+        // -------- FilterList (единый textarea-фильтр) --------
         class FilterList {
             constructor(container = document.body) {
                 this.div = document.createElement('div');
@@ -705,44 +863,48 @@
 
                 const filterBtn = document.createElement('button');
                 filterBtn.className = 'filter-add';
-                filterBtn.innerHTML = '<i>ctrl</i>+Filter';
+                filterBtn.innerHTML = '<i>F</i>ilter';
                 filterBtn.onclick = () => this.toggleFilter();
                 this.div.appendChild(filterBtn);
 
                 this.generateBtn = document.createElement('button');
                 this.generateBtn.className = 'filter-add';
-                this.generateBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
+                this.generateBtn.innerHTML = '<i>G</i>enerate <b>AI</b>';
                 this.generateBtn.onclick = () => this.isGenerating ? this.onGenerateCancel() : this.onGenerateStart();
                 this.div.appendChild(this.generateBtn);
                 this.isGenerating = false;
 
                 this.filterLine = document.createElement('div');
                 this.filterLine.className = 'filter-line';
-                this.filterLine.hidden = true;
+                this.setLineVisible(false);
 
                 const title = document.createElement('span');
                 title.className = 'filter-title';
                 title.textContent = 'Filter:';
 
-                this.input = document.createElement('input');
+                this.input = document.createElement('textarea');
                 this.input.className = 'filter-input';
+                this.input.rows = 1;
+                this.input.wrap = 'off';
                 this.input.placeholder = '*';
                 this.input.spellcheck = false;
                 this.input.autocomplete = 'off';
+                this.input.style.resize = 'none';
+                this.input.style.overflowY = 'hidden';
 
                 this._hay = null;
                 this._hayLines = null;
                 this._debounce = 0;
-                
-                this.input.addEventListener('keyup', e => {
-                    if (e.key.startsWith('Arrow')) return;
+                this.visibleIndices = null;
+
+                this.input.addEventListener('input', () => {
+                    this.autoGrow();
                     clearTimeout(this._debounce);
                     this._debounce = setTimeout(() => {
                         const ok = this.refilter();
-                        this.input.classList.toggle('invalid', !ok && this.input.value);
+                        this.input.classList.toggle('invalid', !ok && this.hasFilter());
                     }, 80);
                 });
-                
                 this.input.addEventListener('drop', e => e.preventDefault());
 
                 this.countBadge = document.createElement('button');
@@ -750,88 +912,103 @@
 
                 this.filterLine.append(title, this.input, this.countBadge);
                 this.div.appendChild(this.filterLine);
+                this.autoGrow();
             }
 
+            autoGrow() {
+                const ta = this.input;
+                ta.style.height = 'auto';
+                ta.style.height = Math.max(24, ta.scrollHeight) + 'px';
+            }
+            filterLines() {
+                return this.input.value.split('\n').map(s => s.trim()).filter(Boolean);
+            }
+            hasFilter() {
+                return this.filterLines().length > 0;
+            }
             toggleFilter(seed) {
-                this.filterLine.hidden = false;
+                this.setLineVisible(true);
                 if (seed) this.input.value = seed;
+                this.autoGrow();
                 this.input.focus();
                 this.input.select();
                 if (seed) this.refilter();
             }
-
-            hide() {
-                this.filterLine.hidden = true;
+            setLineVisible(on) {
+                this.filterLine.hidden = !on;
+                this.filterLine.style.display = on ? 'flex' : 'none';
             }
-
+            hide() {
+                this.setLineVisible(false);
+            }
             setFilteredCount(count) {
                 this.countBadge.textContent = count >= 0 ? count : 'err';
             }
-
             refilter() {
                 return this.onFilterListChange(this.input.value);
             }
-
             invalidate() {
                 this._hay = null;
                 this._hayLines = null;
             }
-
-            applyWildcardFilter(lines, filterStr) {
-                const parts = filterStr.split('*').map(part => part.toLowerCase()).filter(part => part !== '');
-                const newTable = [lines[0] || []], indexMap = [0];
-                if (parts.length === 0) return { lines: newTable, indexMap: null };
-
+            parseParts(filterStr) {
+                return String(filterStr || '').split('*').map(p => p.toLowerCase()).filter(p => p !== '');
+            }
+            getHay(lines) {
                 let hay = this._hay;
                 if (!hay || this._hayLines !== lines || hay.length !== lines.length) {
+                    const hidden = app.tableView?.hiddenColumns || app.columnSelector?.getHiddenColumns() || [];
                     hay = new Array(lines.length);
-                    for (let i = 1; i < lines.length; i++)
-                        hay[i] = '|' + lines[i].join('|').toLowerCase() + '|';
-                    this._hay = hay;
-                    this._hayLines = lines;
-                }
-
-                for (let i = 1; i < lines.length; i++) {
-                    const s = hay[i];
-                    let idx = 0, ok = true;
-                    for (const part of parts) {
-                        const f = s.indexOf(part, idx);
-                        if (f === -1) { ok = false; break; }
-                        idx = f + part.length;
+                    for (let i = 1; i < lines.length; i++) {
+                        const row = lines[i] || [];
+                        let s = '|';
+                        for (let j = 0; j < row.length; j++) if (!hidden[j]) s += row[j] + '|';
+                        hay[i] = s.toLowerCase();
                     }
-                    if (ok) { newTable.push(lines[i]); indexMap.push(i); }
+                    this._hay = hay; this._hayLines = lines;
                 }
+                return hay;
+            }
+            matchParts(s, parts) {
+                let idx = 0;
+                for (const part of parts) {
+                    const f = s.indexOf(part, idx);
+                    if (f === -1) return false;
+                    idx = f + part.length;
+                }
+                return true;
+            }
+            matcher(filterStr) {
+                const or = String(filterStr || '').split('\n')
+                    .map(l => this.parseParts(l)).filter(p => p.length);
+                if (!or.length) return null;
+                return s => or.some(parts => this.matchParts(s, parts));
+            }
+            applyWildcardFilter(lines, filterStr) {
+                const test = this.matcher(filterStr);
+                const newTable = [lines[0] || []], indexMap = [0];
+                if (!test) return { lines: newTable, indexMap: null };
+                const hay = this.getHay(lines);
+                for (let i = 1; i < lines.length; i++)
+                    if (test(hay[i])) { newTable.push(lines[i]); indexMap.push(i); }
                 return { lines: newTable, indexMap };
             }
-
             onGenerationStart() {
                 this.generateBtn.innerHTML = 'Generation...';
                 this.isGenerating = true;
             }
-
             onGenerationProgress(total, p) {
                 this.generateBtn.innerHTML = `Stop (${p} / ${total})`;
             }
-
             onGenerationFinish() {
-                this.generateBtn.innerHTML = '<i>ctrl</i>+Generate <b>AI</b>';
+                this.generateBtn.innerHTML = '<i>G</i>enerate <b>AI</b>';
                 this.isGenerating = false;
             }
         }
 
-        // Модель данных таблицы: единственная задача — ширины колонок для редактора.
         class TableView {
-            constructor() {
-                this.lines = [];
-                this.widths = [];
-                this.hiddenColumns = [];
-            }
-
-            setLines(lines) {
-                this.lines = lines || [];
-                this.draw();
-            }
-
+            constructor() { this.lines = []; this.widths = []; this.hiddenColumns = []; }
+            setLines(lines) { this.lines = lines || []; this.draw(); }
             draw() {
                 let count = 0;
                 for (const row of this.lines) count = Math.max(count, row?.length || 0);
@@ -859,7 +1036,6 @@
                 this.virtualArea.className = 'virtual-area';
                 this.scrollContainer.appendChild(this.virtualArea);
                 container.appendChild(this.scrollContainer);
-
                 this.scrollContainer.addEventListener('scroll', () => this.onScroll());
             }
         }
@@ -870,6 +1046,21 @@
                 this.dropzone.className = 'dropzone';
                 this.dropzone.innerText = 'drop .csv here\nmax size 2GB';
                 container.appendChild(this.dropzone);
+
+                let savedCont = document.createElement('div');
+                savedCont.innerHTML = 'or <span class="dropzone-link">load saved</span>';
+                this.dropzone.appendChild(savedCont);
+
+                this.textDiv = this.dropzone.querySelector('.dropzone-text');
+                this.savedLink = this.dropzone.querySelector('.dropzone-link');
+                this.progressBar = this.dropzone.querySelector('.progress-bar');
+                this.progressFill = this.dropzone.querySelector('.progress-fill');
+                this.savedAvailable = false;
+
+                this.savedLink.addEventListener('click', e => {
+                    e.stopPropagation();
+                    this.onLoadSaved?.();
+                });
 
                 container.addEventListener('dragover', e => {
                     e.preventDefault();
@@ -882,54 +1073,47 @@
                 container.addEventListener('drop', e => {
                     e.preventDefault();
                     this.dropzone.classList.remove('drop-ready');
-                    // Прогресс показываем только для подходящего файла,
-                    // иначе дроп текста/не-CSV оставлял вечный прогресс-бар
                     const file = e.dataTransfer.files[0];
-                    if (!file || !file.name.toLowerCase().endsWith('.csv')) return;
+                    if (!file) return;
+                    let wrongFmt = true;
+                    for (let ext of ['csv', 'tbl', 'md']) {
+                        if (file.name.toLowerCase().endsWith(ext)) { wrongFmt = false; break; }
+                    }
+                    if (wrongFmt) { alert('Supported file formats: .csv, .tbl, .md'); return; }
                     this.showProgress();
                     setTimeout(() => this.readFile(file), 300);
                 });
             }
-
+            showSavedLink(on) { this.savedAvailable = !!on; this.savedLink.classList.toggle('on', this.savedAvailable); }
             readFile(file) {
                 const reader = new FileReader();
-                reader.onprogress = e => {
-                    if (e.lengthComputable) this.updateProgress(e.loaded / e.total * 100);
-                };
+                reader.onprogress = e => { if (e.lengthComputable) this.updateProgress(e.loaded / e.total * 100); };
                 reader.onload = e => this.completeProgress(e.target.result);
-                reader.onerror = () => {
-                    this.dropzone.innerText = 'drop .csv here\nmax size 2GB';
-                };
+                reader.onerror = () => this.reset();
                 reader.readAsText(file);
             }
-
             showProgress() {
                 this.dropzone.innerHTML = '<div class="progress-bar"><div class="progress-fill"></div></div>';
                 this.progressFill = this.dropzone.querySelector('.progress-fill');
                 this.progressFill.style.width = '0%';
             }
-
-            updateProgress(percent) {
-                if (this.progressFill) this.progressFill.style.width = percent + '%';
+            updateProgress(percent) { this.progressFill.style.width = percent + '%'; }
+            reset() {
+                this.progressBar.style.display = 'none';
+                this.textDiv.style.display = 'block';
+                this.savedLink.classList.toggle('on', this.savedAvailable);
             }
-
             completeProgress(data) {
                 this.updateProgress(100);
-                setTimeout(() => {
-                    this.hide();
-                    this.onDrop?.(data);
-                }, 300);
+                setTimeout(() => { this.hide(); this.onDrop?.(data); }, 300);
             }
-
-            hide() {
-                this.dropzone.style.display = 'none';
-            }
+            hide() { this.dropzone.style.display = 'none'; }
         }
 
         class ColumnSelector {
             constructor(container) {
                 this.columns = [];
-                this.hidden = new Set();    // имена скрытых колонок
+                this.hidden = new Set();
                 this.onChange = null;
 
                 const button = document.createElement('button');
@@ -938,7 +1122,6 @@
 
                 this.panel = document.createElement('div');
                 this.panel.className = 'select-columns-items';
-
                 button.appendChild(this.panel);
                 container.appendChild(button);
 
@@ -950,22 +1133,20 @@
                     if (!button.contains(e.relatedTarget)) this.hide();
                 });
             }
-
             show() {
                 this.updatePanel();
                 this.panel.style.display = 'block';
             }
-
             hide() {
                 this.panel.style.display = 'none';
             }
-
             updatePanel() {
                 this.panel.innerHTML = '';
-
                 this.columns.forEach((columnName, index) => {
-                    const container = document.createElement('div');
+                    const container = document.createElement('label');
                     container.className = 'select-columns-items-item';
+                    container.style.cursor = 'pointer';
+                    container.style.userSelect = 'none';
 
                     const checkbox = document.createElement('input');
                     checkbox.type = 'checkbox';
@@ -974,7 +1155,8 @@
                     checkbox.addEventListener('change', () => {
                         if (checkbox.checked) this.hidden.delete(columnName);
                         else this.hidden.add(columnName);
-                        if (this.onChange) this.onChange(this.getHiddenColumns());
+                        this.onChange?.(this.getHiddenColumns());
+                        this.onVisibilityChange?.();
                     });
 
                     const nameSpan = document.createElement('span');
@@ -982,81 +1164,54 @@
                     nameSpan.style.flex = '1';
                     nameSpan.style.fontFamily = 'monospace';
                     nameSpan.style.fontSize = '12px';
-
                     container.append(checkbox, nameSpan);
                     this.panel.appendChild(container);
                 });
 
+                const replaceBtn = document.createElement('button');
+                replaceBtn.innerHTML = '<i>Y</i>eplace in filtered';
+                replaceBtn.className = 'filter-add left-floated';
+                replaceBtn.onclick = () => { this.hide(); this.onReplaceInFiltered?.(); };
+                this.panel.appendChild(replaceBtn);
+
                 const mergeBtn = document.createElement('button');
-                mergeBtn.innerHTML = 'Add columns from CSV';
-                mergeBtn.className = 'filter-add';
-                mergeBtn.onclick = () => this.showMergeDialog();
+                mergeBtn.innerHTML = '<i>M</i>erge columns';
+                mergeBtn.className = 'filter-add left-floated';
+                mergeBtn.onclick = () => { this.hide(); this.onMergeColumns?.(); };
                 this.panel.appendChild(mergeBtn);
 
+                const auditBtn = document.createElement('button');
+                auditBtn.innerHTML = '<i>P</i>erform audit';
+                auditBtn.className = 'filter-add left-floated';
+                auditBtn.onclick = () => { this.hide(); this.onAudit?.(); };
+                this.panel.appendChild(auditBtn);
+
                 const exportBtn = document.createElement('button');
-                exportBtn.innerHTML = 'Export CSV';
-                exportBtn.className = 'filter-add';
+                exportBtn.innerHTML = '<i>E</i>xport CSV';
+                exportBtn.className = 'filter-add left-floated';
                 exportBtn.onclick = () => this.onExportCSV();
                 this.panel.appendChild(exportBtn);
             }
-
             getHiddenColumns() {
                 return this.columns.map(name => this.hidden.has(name));
             }
-
             setColumns(columns) {
                 this.columns = columns || [];
                 this.updatePanel();
                 if (this.onChange) this.onChange(this.getHiddenColumns());
             }
-
-            showMergeDialog() {
-                const dialog = document.createElement('div');
-                dialog.className = 'merge-dialog';
-                dialog.innerHTML = `
-                    <div class="merge-dialog-content">
-                        <textarea class="merge-textarea" placeholder="paste CSV here..."></textarea>
-                        <div class="merge-dialog-buttons">
-                            <button class="merge-button" disabled>Merge</button>
-                            <button class="cancel-button">Cancel</button>
-                        </div>
-                    </div>
-                `;
-                document.body.appendChild(dialog);
-
-                const textarea = dialog.querySelector('.merge-textarea');
-                const mergeButton = dialog.querySelector('.merge-button');
-                dialog.querySelector('.cancel-button').addEventListener('click', () => dialog.remove());
-                dialog.addEventListener('keydown', e => {
-                    if (e.key === 'Escape') {
-                        e.preventDefault(); e.stopPropagation();
-                        dialog.remove();
-                    }
-                });
-
-                let mergeData = null;
-                textarea.addEventListener('input', () => {
-                    try {
-                        mergeData = CSVParser.parseCSV(textarea.value);
-                        mergeButton.disabled = mergeData.length === 0;
-                    } catch (error) {
-                        mergeButton.disabled = true;
-                        mergeData = null;
-                    }
-                });
-
-                mergeButton.addEventListener('click', () => {
-                    if (mergeData && this.onMergeTables) {
-                        this.onMergeTables(mergeData);
-                        dialog.remove();
-                    }
-                });
-
-                setTimeout(() => textarea.focus(), 100);
+            toggleColumnByIndex(idx) {
+                if (idx < 0 || idx >= this.columns.length) return;
+                const name = this.columns[idx];
+                if (this.hidden.has(name)) this.hidden.delete(name);
+                else this.hidden.add(name);
+                this.updatePanel();
+                this.onChange?.(this.getHiddenColumns());
+                this.onVisibilityChange?.();
             }
         }
 
-        // Главный контроллер приложения
+        // -------- CSVApp (главный контроллер) --------
         class CSVApp {
             constructor(container = document.body) {
                 this.docId = 0;
@@ -1068,6 +1223,9 @@
                 this.dropzone = new CSVFileDropzone(container);
                 this.columnSelector = new ColumnSelector(container);
                 this.generateDialog = new GenerateDialog(container);
+                this.replaceDialog = new ReplaceDialog(container);
+                this.mergeDialog = new MergeColumnsDialog(container);
+                this.auditDialog = new AuditDialog(container);
 
                 this.columnSelector.onChange = hiddenColumns => {
                     this.tableView.hiddenColumns = this.textEditor.hiddenColumns = hiddenColumns;
@@ -1078,10 +1236,35 @@
                     }
                 };
 
+                this.columnSelector.onVisibilityChange = () => {
+                    this.filterList.invalidate();
+                    this.filterList.refilter();
+                };
+
                 this.columnSelector.onExportCSV = () => this.exportCSV();
+                this.columnSelector.onAudit = () => { this.textEditor.hide(); this.auditDialog.show(); };
+                this.columnSelector.onMergeColumns = () => {
+                    this.textEditor.hide();
+                    this.mergeDialog.show();
+                };
+                this.columnSelector.onReplaceInFiltered = () => {
+                    this.textEditor.hide();
+                    this.replaceDialog.show();
+                };
+
+                this.replaceDialog.onReplace = cells => {
+                    for (const c of cells) {
+                        const row = this.lines[c.i];
+                        if (!row) continue;
+                        while (row.length <= c.j) row.push('');
+                        row[c.j] = c.value;
+                    }
+                    this.filterList.invalidate();
+                    this.filterList.refilter();
+                    this.saveState();
+                };
 
                 this.scrollContainer.onScroll = () => this.textEditor.scheduleWindowCheck();
-
                 this.textEditor.onEditorChange = changes => this.applyTextChanges(changes);
 
                 this.textEditor.onHistoryWrite = cells => {
@@ -1093,71 +1276,74 @@
                     }
                     this.filterList.invalidate();
                     this.filterList.refilter();
+                    this.saveState();
                 };
-
                 this.textEditor.onHistorySplice = (at, removeCount, insertRows) => {
                     this.lines.splice(at, removeCount, ...insertRows.map(r => r.slice()));
                     this.filterList.invalidate();
                     this.filterList.refilter();
+                    this.saveState();
                 };
 
                 this.filterList.onFilterListChange = newFilter => this.applyFilter(newFilter);
-                this.columnSelector.onMergeTables = mergeData => this.mergeTables(mergeData);
 
                 this.filterList.onGenerateStart = () => {
-                    if (!this.lines.length) {
-                        alert('Пустой документ');
-                        return;
-                    }
+                    if (!this.lines.length) { alert('Пустой документ'); return; }
                     this.generateDialog.setColumns(this.lines[0]);
                     this.generateDialog.show();
                     this.filterList.onGenerationStart();
                 };
-
-                this.filterList.onGenerateCancel = () => {
-                    this.generateDialog.stop();
-                    this.filterList.onGenerationFinish();
-                };
+                this.filterList.onGenerateCancel = () => { this.generateDialog.stop(); };
 
                 this.generateDialog.onGenerateCell = (lineN, colName, content) => {
-                    let colN = this.lines[0].indexOf(colName);
+                    let colN = this.lines[0].findIndex(h => String(h).trim() === colName);
                     if (colN === -1) {
                         colN = this.lines[0].length;
                         for (let i = 0; i < this.lines.length; i++) this.lines[i].push(i === 0 ? colName : '');
+                    } else {
+                        while (this.lines[lineN].length <= colN) this.lines[lineN].push('');
                     }
                     this.lines[lineN][colN] = content;
                     this.filterList.invalidate();
                     this.filterList.refilter();
-                    this.filterList.onGenerationProgress(this.lines.length - 1, lineN);
+                    this.saveState();
                 };
-
+                this.generateDialog.onGenerateProgress = (total, current) => {
+                    this.filterList.onGenerationProgress(total, current);
+                };
                 this.generateDialog.onServerError = err => {
                     alert('Server error: ' + (err?.message || err));
                     this.filterList.onGenerationFinish();
                 };
-
                 this.generateDialog.onGenerateStop = () => this.filterList.onGenerationFinish();
 
                 this.dropzone.onDrop = text => {
                     this.docId++;
                     this.dropzone.hide();
-
-                    // Автоопределение: если текст начинается с '|', парсим как таблицу
                     this.lines = text.trim().startsWith('|')
                         ? CSVParser.parseTable(text)
                         : CSVParser.parseCSV(text);
-
                     this.filterList.invalidate();
                     this.filterList.refilter();
+                    this.saveState();
                 };
 
-                // Отключаем перетаскивание текста по всей странице (кроме dropzone для файлов)
                 document.addEventListener('dragstart', e => {
                     if (e.target.closest('.dropzone')) return;
                     e.preventDefault();
                 });
-
                 document.addEventListener('keydown', e => this.handleKeyDown(e));
+
+                this.dropzone.onLoadSaved = () => {
+                    const saved = this.loadState();
+                    if (!saved) { this.dropzone.showSavedLink(false); return; }
+                    this.docId++;
+                    this.lines = saved;
+                    this.filterList.invalidate();
+                    this.filterList.refilter();
+                    this.dropzone.hide();
+                };
+                this.dropzone.showSavedLink(!!this.loadState());
             }
 
             exportCSV() {
@@ -1165,9 +1351,8 @@
                 if (!this.lines || !this.lines.length) return;
                 const csvCell = value => {
                     let text = String(value ?? '');
-                    if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+                    if (text.length >= 2 && text.startsWith('"') && text.endsWith('"'))
                         text = text.slice(1, -1).replace(/""/g, '"');
-                    }
                     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
                 };
                 const csv = this.lines.map(row => row.map(csvCell).join(',')).join('\r\n');
@@ -1187,7 +1372,38 @@
                     this.textEditor.hide();
                     this.filterList.toggleFilter(seed);
                 }
-
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyG') {
+                    e.preventDefault();
+                    if (this.generateDialog?.running) { this.generateDialog.stop(); return; }
+                    if (!this.lines.length) { alert('Пустой документ'); return; }
+                    this.textEditor.hide();
+                    this.generateDialog.setColumns(this.lines[0]);
+                    this.generateDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyM') {
+                    e.preventDefault();
+                    this.textEditor.hide();
+                    this.mergeDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyE') {
+                    e.preventDefault();
+                    this.textEditor.hide();
+                    this.columnSelector.onExportCSV();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') {
+                    e.preventDefault();
+                    this.textEditor.hide();
+                    this.replaceDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyP') {
+                    e.preventDefault();
+                    this.textEditor.hide();
+                    this.auditDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) {
+                    e.preventDefault();
+                    this.columnSelector.toggleColumnByIndex(parseInt(e.key) - 1);
+                }
                 if (e.code === 'Escape') {
                     if (this.textEditor.dirty) this.textEditor.cancelChanges();
                     this.filterList.hide();
@@ -1235,6 +1451,7 @@
                 }
                 this.filterList.invalidate();
                 this.filterList.refilter();
+                this.saveState();
                 return true;
             }
 
@@ -1242,9 +1459,14 @@
                 const ed = this.textEditor;
                 if (ed?.dirty && !ed.committing && ed.applyChanges() === false) return false;
                 let lines = this.lines, indexMap;
-                if (newFilter) {
+                if (this.filterList.hasFilter()) {
+                    this.filterList.setLineVisible(true);
                     const r = this.filterList.applyWildcardFilter(lines, newFilter);
-                    lines = r.lines; indexMap = r.indexMap;
+                    lines = r.lines;
+                    indexMap = r.indexMap;
+                    this.filterList.visibleIndices = indexMap;
+                } else {
+                    this.filterList.visibleIndices = null;
                 }
                 this.filterList.setFilteredCount(lines.length ? lines.length - 1 : 0);
                 this.tableView.setLines(lines);
@@ -1259,99 +1481,111 @@
                 return true;
             }
 
-            mergeTables(mergeData) {
-                if (!this.lines?.length || !mergeData?.length) return;
-
-                const baseWidth = this.lines[0].length;
-                let mergeWidth = 0;
-                for (const r of mergeData) mergeWidth = Math.max(mergeWidth, r?.length || 0);
-                const targetWidth = baseWidth + mergeWidth;
-
-                // Создаём результат: сначала все исходные строки, дополненные пустыми значениями
-                const result = this.lines.map(row => {
-                    const newRow = [...(row || [])];
-                    while (newRow.length < targetWidth) newRow.push('');
-                    return newRow;
-                });
-
-                // Мержим данные построчно
-                for (let i = 0; i < mergeData.length; i++) {
-                    const src = mergeData[i] || [];
-                    if (i >= result.length) {
-                        const newRow = Array(baseWidth).fill('');
-                        for (let j = 0; j < mergeWidth; j++) newRow.push(src[j] || '');
-                        result.push(newRow);
-                    } else {
-                        for (let j = 0; j < mergeWidth; j++) result[i][baseWidth + j] = src[j] || '';
-                    }
-                }
-
-                this.lines = result;
-                this.filterList.invalidate();
-                this.filterList.refilter();
+            saveState() {
+                try { localStorage.setItem('notxl-doc', JSON.stringify(this.lines)); } catch (e) {}
+            }
+            clearState() { try { localStorage.removeItem('notxl-doc'); } catch (e) {} }
+            loadState() {
+                try {
+                    const s = localStorage.getItem('notxl-doc');
+                    if (!s) return null;
+                    const lines = JSON.parse(s);
+                    if (Array.isArray(lines) && lines.length) return lines;
+                } catch (e) {}
+                return null;
             }
         }
 
-        // Инициализация приложения
         let app = new CSVApp(document.querySelector('.main-container'));
 
-        window.notxl = function(fn) {
+        (function () {
             function unquote(v) {
                 v = String(v ?? '');
                 return v.length >= 2 && v[0] === '"' && v[v.length-1] === '"'
-                    ? v.slice(1,-1).replace(/""/g, '"') : v;
+                    ? v.slice(1,-1).replace(/""/g,'"') : v;
             }
-
             function quote(v) {
                 v = String(v ?? '');
                 return /[,"\t;|\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
             }
+            class Keep { constructor(row) { this.row = row; } }
 
-            const lines = app.lines;
-            const header = lines[0].map(h => String(h).trim());
-            const out = [];
+            function apply(fn, mode, name) {
+                if (typeof fn !== 'function') { console.warn(name + ': нужен колбэк'); return; }
+                if (app.textEditor?.dirty && app.textEditor.applyChanges() === false) return;
+                const lines = app.lines;
+                if (!lines || !lines.length) { console.warn(name + ': пустой документ'); return; }
 
-            try {
-                for (let i = 1; i < lines.length; i++) {
-                    const obj = {};
-                    for (let j = 0; j < header.length; j++) obj[header[j]] = unquote(lines[i][j]);
+                const header = lines[0].map(h => String(h).trim());
+                const visible = app.filterList?.visibleIndices;
+                const only = mode === 'filtered' && visible ? new Set(visible.slice(1)) : null;
+                if (only && !only.size) { console.log(name + ': под фильтром нет строк'); return; }
 
-                    const ret = fn(obj, i);
-                    if (ret === null) continue; // удалить строку
-                    if (Array.isArray(ret)) { for (const r of ret) out.push(r); continue; } // 1 -> несколько
-                    if (ret && typeof ret === 'object') { out.push(ret); continue; } // заменить строку
-                    out.push(obj);
+                const out = [];
+                let touched = 0;
+                try {
+                    for (let i = 1; i < lines.length; i++) {
+                        if (only && !only.has(i)) { out.push(new Keep(lines[i])); continue; }
+                        const obj = {};
+                        for (let j = 0; j < header.length; j++) obj[header[j]] = unquote(lines[i][j]);
+                        const ret = fn(obj, i);
+                        touched++;
+                        if (ret === null) continue;
+                        if (Array.isArray(ret)) { for (const r of ret) out.push(r); continue; }
+                        if (ret && typeof ret === 'object') { out.push(ret); continue; }
+                        out.push(obj);
+                    }
+                } catch (e) {
+                    console.error(name + ': не применено, ошибка в колбэке', e);
+                    return;
                 }
-            } catch (e) {
-                console.error('notxl: не применено, ошибка в колбэке', e);
-                return;
+
+                const present = new Set();
+                for (const o of out) {
+                    if (!o) continue;
+                    if (o instanceof Keep) {
+                        for (let j = 0; j < header.length && j < o.row.length; j++)
+                            if (unquote(o.row[j]).trim() !== '') present.add(header[j]);
+                    } else for (const k of Object.keys(o)) present.add(k);
+                }
+
+                const newHeader = [], added = new Set();
+                for (const h of header) if (present.has(h)) { newHeader.push(h); added.add(h); }
+                for (const o of out) {
+                    if (!o || o instanceof Keep) continue;
+                    for (const k of Object.keys(o)) if (!added.has(k)) { added.add(k); newHeader.push(k); }
+                }
+
+                const pos = new Map(newHeader.map((h, j) => [h, j]));
+                const newLines = [newHeader];
+                for (const o of out) {
+                    if (o instanceof Keep) {
+                        const row = new Array(newHeader.length).fill('');
+                        for (let j = 0; j < header.length && j < o.row.length; j++) {
+                            const p = pos.get(header[j]);
+                            if (p !== undefined) row[p] = o.row[j];
+                        }
+                        newLines.push(row);
+                    } else {
+                        const row = o || {};
+                        newLines.push(newHeader.map(k => quote(row[k])));
+                    }
+                }
+
+                app.lines = newLines;
+                app.docId++;
+                app.filterList.invalidate();
+                app.filterList.refilter();
+                app.saveState();
+                console.log(name + ': ' + touched + ' строк обработано, ' + (newLines.length - 1) + ' в документе');
             }
 
-            // заголовок: старые колонки по порядку + новые в конце, удалённые везде — выпадают
-            const present = new Set();
-            for (const o of out) if (o) for (const k of Object.keys(o)) present.add(k);
+            window.notxl_all = fn => apply(fn, 'all', 'notxl_all');
+            window.notxl_filtered = fn => apply(fn, 'filtered', 'notxl_filtered');
+            window.notxl_audit = () => app.auditDialog.show();
+        })();
 
-            const newHeader = [];
-            const added = new Set();
-            for (const h of header) if (present.has(h)) { newHeader.push(h); added.add(h); }
-            for (const o of out) {
-                if (!o) continue;
-                for (const k of Object.keys(o)) if (!added.has(k)) { added.add(k); newHeader.push(k); }
-            }
-
-            const newLines = [newHeader];
-            for (const o of out) {
-                const row = o || {};
-                newLines.push(newHeader.map(k => quote(row[k])));
-            }
-
-            app.lines = newLines;
-            app.docId++;
-            app.filterList.invalidate();
-            app.filterList.refilter();
-        };
-
-        console.log('notxl(line => { new line }) — line это объект строки; app.exportCSV() — выгрузка CSV');
+        console.log('notxl_all(line => {...}) — все строки; notxl_filtered(...) — только видимые; notxl_audit() — аудит (Ctrl+P); app.exportCSV() — выгрузка');
     </script>
 </body>
 </html>
