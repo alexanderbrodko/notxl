@@ -322,9 +322,12 @@ class TextEditor {
 
     charWidth() {
         if (this._charW) return this._charW;
+        const cs = getComputedStyle(this.textarea);
         const ctx = (this._measureCtx ||= document.createElement('canvas').getContext('2d'));
-        ctx.font = `${this.textarea.style.fontSize} ${getComputedStyle(this.textarea).fontFamily}`;
-        this._charW = ctx.measureText('0'.repeat(200)).width / 200 || (parseFloat(this.textarea.style.fontSize) || 14) * 0.6;
+        ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
+        const ls = parseFloat(cs.letterSpacing) || 0;   // 'normal' → NaN → 0
+        this._charW = (ctx.measureText('0'.repeat(200)).width / 200 + ls)
+            || (parseFloat(cs.fontSize) || 14) * 0.6;
         return this._charW;
     }
 
