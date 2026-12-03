@@ -9,8 +9,6 @@
     <div class="main-container"></div>
     <script src="text-editor.js"></script>
     <script>
-        // Scaffold (overlay + content + buttons), Esc/Ctrl+Enter/backdrop, фокус,
-        // единый паттерн "ошибка/счётчик на кнопке", общие данные.
         class Dialog {
             constructor(container, opts = {}) {
                 this.opts = opts;
@@ -47,7 +45,6 @@
 
             q(s) { return this.dialog.querySelector(s); }
 
-            // единый паттерн: ошибка на заблокированной кнопке, иначе рабочий label
             button(err, label) {
                 if (!this.primary) return;
                 this.primary.disabled = !!err;
@@ -69,16 +66,6 @@
                 this.onHide?.();
             }
 
-            static unquote(v) {
-                v = String(v ?? '');
-                return v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"'
-                    ? v.slice(1, -1).replace(/""/g, '"') : v;
-            }
-            static quote(v) {
-                v = String(v ?? '');
-                return /[,"\t;|\n]/.test(v) || (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"')
-                    ? '"' + v.replace(/"/g, '""') + '"' : v;
-            }
             rows() {
                 const lines = app.lines || [];
                 const v = app.filterList?.visibleIndices;
@@ -230,7 +217,7 @@
             }
 
             async probe(silent = false) {
-                if (silent && this.probeBusy) return;          // не перебиваем ручную пробу
+                if (silent && this.probeBusy) return;
                 this.probeAbort?.abort();
                 const ctrl = this.probeAbort = new AbortController();
                 const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -256,12 +243,12 @@
                     }
 
                     this.probeState = 'ok'; this.probeMsg = '';
-                    if (was !== 'ok') this.update();           // обновляем UI только при смене состояния
+                    if (was !== 'ok') this.update();
                 } catch (e) {
-                    if (this.probeAbort !== ctrl) return;      // устаревшая/перебитая проба
+                    if (this.probeAbort !== ctrl) return;
                     this.probeState = 'err';
                     this.probeMsg = 'Offline: ' + (e.name === 'AbortError' ? 'timeout' : e.message);
-                    this.update();                             // сервер упал → кнопка блокируется сразу
+                    this.update();
                 } finally {
                     clearTimeout(timer);
                     if (this.probeAbort === ctrl) {
@@ -294,6 +281,7 @@
                     ],
                     stream: false,
                     temperature: parseFloat(this.temp.value),
+                    reasoning_effort: this.think.checked ? 'high' : 'none',
                     chat_template_kwargs: {
                         enable_thinking: this.think.checked
                     }
@@ -311,10 +299,6 @@
                 return content;
             }
 
-            unquote(v) {
-                v = String(v ?? '');
-                return v.length > 1 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1).replace(/""/g, '"') : v;
-            }
             formatCell(text) {
                 text = String(text ?? '').trim();
                 text = text.replace(/[\r\n]+/g, '\\n');
@@ -322,7 +306,7 @@
                 text = text.replace(/\*(.*?)\*/g, '$1');
                 text = text.replace(/[*`#]/g, '');
                 text = text.replace(/^["'«»„“”]+|["'«»„“”]+$/g, '').trim();
-                return /[,"\t;|]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+                return text;
             }
 
             getGenerationPlan() {
@@ -344,12 +328,11 @@
                 for (const i of candidateRows) {
                     const row = lines[i] || [];
                     const val = colIndex < row.length ? row[colIndex] : '';
-                    if (overwrite || !this.unquote(val).trim()) rows.push(i);
+                    if (overwrite || !String(val ?? '').trim()) rows.push(i);
                 }
                 return { type: 'existing', rows, colIndex };
             }
 
-            // Валидация + состояние probe + план → единая кнопка
             update() {
                 const portStr = this.port.value.trim();
                 const portOk = /^\d+$/.test(portStr) && +portStr > 0 && +portStr < 65536;
@@ -398,7 +381,7 @@
                     for (const i of rowsToGenerate) {
                         if (this.stopped) break;
                         const prompt = template.replace(/%([\p{L}\p{N}_][\p{L}\p{N}_ ]*)%/gu,
-                            (m, name) => this.unquote(lines[i][colIndex[name.trim()]] ?? ''));
+                            (m, name) => String(lines[i][colIndex[name.trim()]] ?? ''));
                         const answer = await this.request(prompt);
                         this.onGenerateCell?.(i, output, this.formatCell(answer));
                         progress++;
@@ -484,7 +467,7 @@
                     let rowHits = 0;
                     for (let j = 0; j < row.length; j++) {
                         if (hidden && hidden[j]) continue;
-                        const raw = ReplaceDialog.unquote(row[j]);
+                        const raw = String(row[j] ?? '');
                         if (!raw) continue;
                         let n = 0;
                         const next = raw.replace(re, () => {
@@ -493,7 +476,7 @@
                         });
                         if (!n) continue;
                         hits += n; rowHits += n;
-                        if (!dry && next !== raw) cells.push({ i, j, value: ReplaceDialog.quote(next) });
+                        if (!dry && next !== raw) cells.push({ i, j, value: next });
                     }
                     if (rowHits) touched++;
                 }
@@ -596,9 +579,9 @@
                 if (cols.length && from !== to) {
                     for (const i of rows) {
                         const row = app.lines[i] || [];
-                        const s = MergeColumnsDialog.unquote(row[from] ?? '');
+                        const s = String(row[from] ?? '');
                         if (!s.trim()) { emptySrc++; continue; }
-                        const t = MergeColumnsDialog.unquote(row[to] ?? '');
+                        const t = String(row[to] ?? '');
                         if (!t.trim()) fill++;
                         else if (replace) over++;
                         else skipFilled++;
@@ -638,9 +621,9 @@
                     const row = app.lines[i];
                     if (!row) continue;
                     const srcRaw = row[p.from] ?? '';
-                    if (!MergeColumnsDialog.unquote(srcRaw).trim()) continue;
+                    if (!String(srcRaw).trim()) continue;
                     const tgtRaw = row[p.to] ?? '';
-                    const tgtEmpty = !MergeColumnsDialog.unquote(tgtRaw).trim();
+                    const tgtEmpty = !String(tgtRaw).trim();
                     if (p.replace || tgtEmpty) {
                         while (row.length <= p.to) row.push('');
                         row[p.to] = srcRaw;
@@ -682,7 +665,7 @@
             fullText(i) {
                 const row = app.lines[i] || [], hidden = this.hiddenColumns(), cells = [];
                 for (let j = 0; j < row.length; j++)
-                    if (!hidden[j]) cells.push(AuditDialog.unquote(row[j]));
+                    if (!hidden[j]) cells.push(String(row[j] ?? ''));
                 return cells.join('\n');
             }
 
@@ -757,11 +740,10 @@
                     const char = text[i];
                     if (char === '"') {
                         if (inQuotes && text[i+1] === '"') {
-                            currentField += '""';
+                            currentField += '"';
                             i++;
                         } else {
                             inQuotes = !inQuotes;
-                            currentField += '"';
                         }
                     } else if ((char === ',' || char === '\t' || char === ';' || char === '|') && !inQuotes) {
                         currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
@@ -780,7 +762,7 @@
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-                return this.normalizeQuoting(lines);
+                return lines;
             }
 
             static parseTable(text) {
@@ -794,11 +776,10 @@
                     const char = text[i];
                     if (char === '"') {
                         if (inQuotes && text[i+1] === '"') {
-                            currentField += '""';
+                            currentField += '"';
                             i++;
                         } else {
                             inQuotes = !inQuotes;
-                            currentField += '"';
                         }
                     } else if (char === '|' && !inQuotes) {
                         currentLine.push(currentField.replace(/[\n\r]/g, ' ').trim());
@@ -824,37 +805,10 @@
                 }
                 if (currentLine.length > 0) lines.push(currentLine);
                 lines = lines.filter(line => !(line.length === 1 && line[0] === ''));
-                return this.normalizeQuoting(lines);
-            }
-
-            static normalizeQuoting(lines) {
-                if (!lines.length) return lines;
-                let numCols = 0;
-                for (const row of lines) numCols = Math.max(numCols, row.length);
-                const needQuotes = new Array(numCols).fill(false);
-                for (let i = 1; i < lines.length; i++) {
-                    for (let j = 0; j < lines[i].length && j < numCols; j++) {
-                        const val = String(lines[i][j] || '');
-                        if ((val.startsWith('"') && val.endsWith('"')) || /[,"\t;|]/.test(val)) {
-                            needQuotes[j] = true;
-                        }
-                    }
-                }
-                for (let i = 1; i < lines.length; i++) {
-                    for (let j = 0; j < lines[i].length && j < numCols; j++) {
-                        if (needQuotes[j]) {
-                            const val = String(lines[i][j] || '');
-                            if (!(val.startsWith('"') && val.endsWith('"'))) {
-                                lines[i][j] = '"' + val.replace(/"/g, '""') + '"';
-                            }
-                        }
-                    }
-                }
                 return lines;
             }
         }
 
-        // -------- FilterList (единый textarea-фильтр) --------
         class FilterList {
             constructor(container = document.body) {
                 this.div = document.createElement('div');
@@ -962,7 +916,7 @@
                     for (let i = 1; i < lines.length; i++) {
                         const row = lines[i] || [];
                         let s = '|';
-                        for (let j = 0; j < row.length; j++) if (!hidden[j]) s += row[j] + '|';
+                        for (let j = 0; j < row.length; j++) if (!hidden[j]) s += String(row[j] ?? '') + '|';
                         hay[i] = s.toLowerCase();
                     }
                     this._hay = hay; this._hayLines = lines;
@@ -1018,8 +972,6 @@
                     for (let c = 0; c < row.length; c++) {
                         if (this.hiddenColumns[c]) continue;
                         let value = String(row[c] ?? '');
-                        if (value.length >= 2 && value.startsWith('"') && value.endsWith('"'))
-                            value = value.slice(1, -1).replace(/""/g, '"');
                         const displayLength = value.replace(/\\/g, '\\\\')
                             .replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n').length;
                         this.widths[c] = Math.max(this.widths[c], displayLength);
@@ -1048,8 +1000,10 @@
                 container.appendChild(this.dropzone);
 
                 let savedCont = document.createElement('div');
-                savedCont.innerHTML = 'or <span class="dropzone-link">load saved</span>';
+                savedCont.innerHTML = 'or <span class="dropzone-link">load backup</span>';
                 this.dropzone.appendChild(savedCont);
+                this.savedCont = savedCont;
+                this.savedCont.style.display = 'none';
 
                 this.textDiv = this.dropzone.querySelector('.dropzone-text');
                 this.savedLink = this.dropzone.querySelector('.dropzone-link');
@@ -1084,7 +1038,10 @@
                     setTimeout(() => this.readFile(file), 300);
                 });
             }
-            showSavedLink(on) { this.savedAvailable = !!on; this.savedLink.classList.toggle('on', this.savedAvailable); }
+            showSavedLink(on) {
+                this.savedAvailable = !!on;
+                this.savedCont.style.display = this.savedAvailable ? 'block' : none;
+            }
             readFile(file) {
                 const reader = new FileReader();
                 reader.onprogress = e => { if (e.lengthComputable) this.updateProgress(e.loaded / e.total * 100); };
@@ -1101,7 +1058,7 @@
             reset() {
                 this.progressBar.style.display = 'none';
                 this.textDiv.style.display = 'block';
-                this.savedLink.classList.toggle('on', this.savedAvailable);
+                this.savedCont.display = this.savedAvailable ? 'block' : none;
             }
             completeProgress(data) {
                 this.updateProgress(100);
@@ -1211,7 +1168,6 @@
             }
         }
 
-        // -------- CSVApp (главный контроллер) --------
         class CSVApp {
             constructor(container = document.body) {
                 this.docId = 0;
@@ -1351,8 +1307,6 @@
                 if (!this.lines || !this.lines.length) return;
                 const csvCell = value => {
                     let text = String(value ?? '');
-                    if (text.length >= 2 && text.startsWith('"') && text.endsWith('"'))
-                        text = text.slice(1, -1).replace(/""/g, '"');
                     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
                 };
                 const csv = this.lines.map(row => row.map(csvCell).join(',')).join('\r\n');
@@ -1499,15 +1453,6 @@
         let app = new CSVApp(document.querySelector('.main-container'));
 
         (function () {
-            function unquote(v) {
-                v = String(v ?? '');
-                return v.length >= 2 && v[0] === '"' && v[v.length-1] === '"'
-                    ? v.slice(1,-1).replace(/""/g,'"') : v;
-            }
-            function quote(v) {
-                v = String(v ?? '');
-                return /[,"\t;|\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
-            }
             class Keep { constructor(row) { this.row = row; } }
 
             function apply(fn, mode, name) {
@@ -1527,7 +1472,7 @@
                     for (let i = 1; i < lines.length; i++) {
                         if (only && !only.has(i)) { out.push(new Keep(lines[i])); continue; }
                         const obj = {};
-                        for (let j = 0; j < header.length; j++) obj[header[j]] = unquote(lines[i][j]);
+                        for (let j = 0; j < header.length; j++) obj[header[j]] = String(lines[i][j] ?? '');
                         const ret = fn(obj, i);
                         touched++;
                         if (ret === null) continue;
@@ -1545,7 +1490,7 @@
                     if (!o) continue;
                     if (o instanceof Keep) {
                         for (let j = 0; j < header.length && j < o.row.length; j++)
-                            if (unquote(o.row[j]).trim() !== '') present.add(header[j]);
+                            if (String(o.row[j] ?? '').trim() !== '') present.add(header[j]);
                     } else for (const k of Object.keys(o)) present.add(k);
                 }
 
@@ -1568,7 +1513,7 @@
                         newLines.push(row);
                     } else {
                         const row = o || {};
-                        newLines.push(newHeader.map(k => quote(row[k])));
+                        newLines.push(newHeader.map(k => String(row[k] ?? '')));
                     }
                 }
 
