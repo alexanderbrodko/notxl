@@ -374,6 +374,11 @@
                 this.running = true;
                 this.update();
                 this.hide();
+                const ed = app.textEditor;
+                if (ed?.isOpen()) {
+                    ed.textarea.focus({ preventScroll: true });
+                    ed.restoreSelection();
+                }
 
                 const total = rowsToGenerate.length;
                 let progress = 0, error = null;

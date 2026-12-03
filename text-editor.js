@@ -602,16 +602,46 @@ class TextEditor {
     }
 
     refreshView(content, sourceIndices, widths) {
+        // Запоминаем курсор ДО обновления: строка — в координатах источника,
+        // позиция — как (колонка, смещение внутри ячейки).
+        const oldSrc = this.sourceIndices || [];
+        const anchor = p => {
+            if (!p || !this.rows.length) return null;
+            const row = Math.max(0, Math.min(p.row, this.rows.length - 1));
+            const r = this.rows[row] ?? [];
+            let off = 2, col = this.visibleColumnMap()[0] ?? 0, inner = 0;
+            for (const c of this.visibleColumnMap()) {
+                const w = Math.max(1, this.widths[c] || 1, this.displayLength(r[c] ?? ''));
+                if (p.ch >= off) { col = c; inner = Math.min(p.ch - off, w); }
+                off += w + 3;
+            }
+            return { src: oldSrc[row] ?? row, col, inner };
+        };
+        const keepA = anchor(this.selA), keepH = anchor(this.selH);
+
         this.widths = widths || this.widths;
         this.rows = this.cloneRows(content || []);
-        this.selA = this.selH = { row: 0, ch: 0 };
-        this.rebuildLineIndex();
         this.sourceIndices = sourceIndices || this.rows.map((_, i) => i);
+        this.rebuildLineIndex();
         this.editStart = this.sourceIndices.length ? this.sourceIndices[0] : 0;
         this.editEnd = this.sourceIndices.length ? this.sourceIndices[this.sourceIndices.length - 1] : -1;
         this.original = this.cloneRows(this.rows);
         this.dirty = false;
         this.textarea.hidden = false;
+
+        // Возвращаем курсор в ту же ячейку той же строки.
+        const restore = a => {
+            if (!a || !this.rows.length) return { row: 0, ch: 0 };
+            let row = this.sourceIndices.indexOf(a.src);
+            if (row === -1) { // строка ушла из фильтра — берём ближайшую
+                row = this.sourceIndices.findIndex(s => s > a.src);
+                if (row === -1) row = this.sourceIndices.length - 1;
+            }
+            return { row, ch: Math.min(this.cellOffset(row, a.col) + a.inner, this.docLineLen(row)) };
+        };
+        this.selA = restore(keepA);
+        this.selH = restore(keepH);
+
         this.renderWindow(this.chooseWindowStart(), true);
         this.beforeInputValue = this.textarea.value;
     }
