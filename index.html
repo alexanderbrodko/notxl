@@ -660,8 +660,8 @@
                         <div class="generate-action">Paste CSV / TSV text below. Its columns are appended to the right of the document, row by row (row 2 of paste joins row 2 of document). Delimiter is auto-detected.</div>
                         <textarea class="merge-textarea join-csv-text" spellcheck="false"
                             placeholder="name&#9;value&#10;apple&#9;1&#10;banana&#9;2"></textarea>
-                        <label><input type="checkbox" class="join-replace"> Replace existing columns (заменить существующие столбцы с такими же именами)</label>
-                        <label><input type="checkbox" class="join-trim"> Trim row count to match (<span class="join-danger">красным УДАЛЕНИЕ</span>) — remove unpaired empty rows at the bottom</label>`
+                        <label><input type="checkbox" class="join-replace"> Replace existing columns</label>
+                        <label><input type="checkbox" class="join-trim"> Trim row count to match</label>`
                 });
 
                 this.text = this.q('.join-csv-text');
