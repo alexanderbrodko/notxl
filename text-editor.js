@@ -85,6 +85,7 @@ class TextEditor {
         this.textarea.addEventListener('scroll', () => { this.textarea.scrollLeft = 0; this.textarea.scrollTop = 0; });
         this.textarea.addEventListener('copy', e => this.handleCopyCut(e, false));
         this.textarea.addEventListener('cut',  e => this.handleCopyCut(e, true));
+        this.textarea.addEventListener('paste', e => this.handlePaste(e));
         this.textarea.addEventListener('mousedown', e => {
             if (e.button !== 0) return;
             this.dragging = true;
@@ -1082,5 +1083,42 @@ class TextEditor {
         this.captureEdit(before, this.textarea.value, 'insertText');
         this.beforeInputValue = this.textarea.value;
         this.captureSelection(); this.ensureCaretVisible();
+    }
+
+    // Вставка из буфера: выделенное всегда заменяется вставленным текстом.
+    // Без собственного обработчика браузер может схлопнуть выделение
+    // виртуального окна и добавить строки вниз вместо замены —
+    // поэтому обрабатываем paste полностью сами.
+    handlePaste(e) {
+        if (this.loading || !this.isOpen()) return;
+        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (!text) return;
+        e.preventDefault();
+        this.lastInputAt = performance.now();
+
+        // Нативное выделение внутри окна надёжнее doc-координат:
+        // его создал сам пользователь (или Ctrl+A) прямо сейчас.
+        let s = this.textarea.selectionStart, en = this.textarea.selectionEnd;
+        if (s === en && !this.selCollapsed()) {
+            const [a, b] = this.orderedSel();
+            s = this.offsetFromDocPos(a);
+            en = this.offsetFromDocPos(b);
+        }
+        if (s > en) [s, en] = [en, s];
+
+        const caretBefore = this.docSelection();
+        const before = this.textarea.value;
+        const clean = text.replace(/\r\n?/g, '\n');
+        this.beforeInputSel = caretBefore;
+        this.textarea.setSelectionRange(s, en);
+        this.textarea.setRangeText(clean, s, en, 'end');
+        this.captureEdit(before, this.textarea.value, 'insertFromPaste');
+        this.beforeInputValue = this.textarea.value;
+
+        const end = this.docSelection();
+        this.selA = end.a; this.selH = end.h;
+        this.restoreSelection();
+        this.ensureCaretVisible();
+        this.textarea.focus();
     }
 }
