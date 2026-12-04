@@ -3,7 +3,7 @@ Notxl - CSV Editor for Large Datasets
 
 https://alexanderbrodko.github.io/notxl
 
-Drag & drop your CSV file, or click to start editing. Use Ctrl+F for filtering, Ctrl+E for new columns, Ctrl+M to merge columns.
+Drag & drop your CSV file, or click to start editing. Use Ctrl+F for filtering, Ctrl+E for new columns, Ctrl+M to merge columns, Ctrl+J to join pasted CSV as extra columns.
 
 Key Features:
 -------------
@@ -12,6 +12,7 @@ Key Features:
 - smooth work with 100+ MB files
 - instant filtering with wildcard patterns
 - calculated columns using JavaScript formulas
+- join pasted CSV/TSV text as additional side columns (with optional column replacement and row trimming)
 - view only useful columns
 - pad your data with spaces
 - web available

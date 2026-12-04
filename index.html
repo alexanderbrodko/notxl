@@ -45,10 +45,11 @@
 
             q(s) { return this.dialog.querySelector(s); }
 
-            button(err, label) {
+            button(err, label, danger) {
                 if (!this.primary) return;
                 this.primary.disabled = !!err;
                 this.primary.textContent = err || label;
+                this.primary.classList.toggle('dlg-danger', !!danger);
             }
 
             scheduleUpdate(ms = 120) {
@@ -649,6 +650,144 @@
             }
         }
 
+        class JoinCsvDialog extends Dialog {
+            constructor(container = document.body) {
+                super(container, {
+                    className: 'join-csv-dialog replace-dialog',
+                    primary: 'Join',
+                    focus: '.join-csv-text',
+                    body: `
+                        <div class="generate-action">Paste CSV / TSV text below. Its columns are appended to the right of the document, row by row (row 2 of paste joins row 2 of document). Delimiter is auto-detected.</div>
+                        <textarea class="merge-textarea join-csv-text" spellcheck="false"
+                            placeholder="name&#9;value&#10;apple&#9;1&#10;banana&#9;2"></textarea>
+                        <label><input type="checkbox" class="join-replace"> Replace existing columns (заменить существующие столбцы с такими же именами)</label>
+                        <label><input type="checkbox" class="join-trim"> Trim row count to match (<span class="join-danger">красным УДАЛЕНИЕ</span>) — remove unpaired empty rows at the bottom</label>`
+                });
+
+                this.text = this.q('.join-csv-text');
+                this.replaceBox = this.q('.join-replace');
+                this.trimBox = this.q('.join-trim');
+
+                this.dialog.addEventListener('input', () => this.scheduleUpdate());
+                this.replaceBox.addEventListener('change', () => this.update());
+                this.trimBox.addEventListener('change', () => this.update());
+                this.onPrimary = () => this.apply();
+                this.onShow = () => this.update();
+            }
+
+            parse(text) {
+                return text.trim().startsWith('|')
+                    ? CSVParser.parseTable(text)
+                    : CSVParser.parseCSV(text);
+            }
+
+            plan() {
+                const lines = app.lines || [];
+                const header = (lines[0] || []).map(h => String(h).trim());
+                const src = this.parse(this.text.value || '');
+                const res = {
+                    docRows: Math.max(0, lines.length - 1),
+                    srcRows: Math.max(0, src.length - 1),
+                    newCols: [], dupCols: [], pad: 0, trim: 0, error: '',
+                    src, header
+                };
+                if (!src.length) { res.error = 'Paste a CSV first'; return res; }
+                const seen = new Set();
+                for (const h of src[0]) {
+                    const name = String(h).trim();
+                    if (header.includes(name)) res.dupCols.push(name);
+                    else if (!seen.has(name)) { res.newCols.push(name); seen.add(name); }
+                }
+                if (!res.newCols.length && !res.dupCols.length) { res.error = 'No columns found in pasted text'; return res; }
+                res.pad = Math.max(0, res.srcRows - res.docRows);
+                res.trim = Math.max(0, res.docRows - res.srcRows);
+                return res;
+            }
+
+            update() {
+                const p = this.plan();
+                let err = p.error;
+                if (!err && p.dupCols.length && !this.replaceBox.checked)
+                    err = `Duplicate columns: ${p.dupCols.join(', ')} — tick “Replace existing columns”`;
+                const parts = [];
+                if (p.newCols.length) parts.push(`add ${p.newCols.length} col${p.newCols.length > 1 ? 's' : ''}`);
+                if (!err && p.dupCols.length) parts.push(`replace ${p.dupCols.length}`);
+                if (p.pad) parts.push(`+${p.pad} new rows`);
+                const trimOn = this.trimBox.checked && p.trim > 0;
+                if (trimOn) parts.push(`DELETE ${p.trim} rows`);
+                const label = err || (parts.length ? `Join: ${parts.join(', ')}` : 'Nothing to do');
+                this.button(err, label, trimOn);
+            }
+
+            apply() {
+                const p = this.plan();
+                if (p.error) { this.update(); return; }
+                if (app.textEditor?.dirty && app.textEditor.applyChanges() === false) return;
+                const replace = this.replaceBox.checked;
+                if (p.dupCols.length && !replace) { this.update(); return; }
+                const trim = this.trimBox.checked && p.trim > 0;
+
+                // map each pasted column -> target column index in the document
+                const header = (app.lines[0] || []).map(h => String(h).trim());
+                const targets = [];
+                const taken = new Set();
+                for (let j = 0; j < p.src[0].length; j++) {
+                    const name = String(p.src[0][j]).trim();
+                    const ex = header.indexOf(name);
+                    if (ex !== -1) {
+                        if (replace) targets.push({ j, col: ex });
+                        continue;
+                    }
+                    let col = taken.size + header.length;
+                    while (taken.has(col)) col++;
+                    taken.add(col);
+                    targets.push({ j, col });
+                }
+                if (!targets.length && !p.pad && !trim) return;
+
+                const totalCols = Math.max(header.length, ...targets.map(t => t.col + 1));
+
+                // header
+                const hRow = app.lines[0] || [];
+                while (hRow.length < totalCols) hRow.push('');
+                for (const t of targets) {
+                    const name = String(p.src[0][t.j] ?? '').trim();
+                    if (name) hRow[t.col] = name;
+                }
+
+                // data rows joined positionally
+                for (let k = 0; k < p.srcRows; k++) {
+                    const i = k + 1;
+                    while (app.lines.length <= i) app.lines.push(new Array(totalCols).fill(''));
+                    const row = app.lines[i];
+                    while (row.length < totalCols) row.push('');
+                    const srcRow = p.src[i] || [];
+                    for (const t of targets) {
+                        let v = srcRow[t.j] ?? '';
+                        if (v === '' && t.col < header.length && !replace) v = row[t.col] ?? '';
+                        row[t.col] = v;
+                    }
+                }
+                // rows beyond pasted data keep their existing values, just widened
+                for (let i = p.srcRows + 1; i < app.lines.length; i++) {
+                    const row = app.lines[i];
+                    if (row) while (row.length < totalCols) row.push('');
+                }
+
+                if (trim) app.lines.splice(1 + p.srcRows, app.lines.length - 1 - p.srcRows);
+
+                app.docId++;
+                app.filterList.invalidate();
+                app.filterList.refilter();
+                app.saveState();
+                this.hide();
+                console.log(`join csv: +${p.newCols.length} cols` +
+                    (replace && p.dupCols.length ? `, replaced ${p.dupCols.length}` : '') +
+                    (p.pad ? `, +${p.pad} rows` : '') +
+                    (trim ? `, DELETE ${p.trim} rows` : ''));
+            }
+        }
+
         class AuditDialog extends Dialog {
             constructor(container = document.body) {
                 super(container, {
@@ -1142,6 +1281,12 @@
                 mergeBtn.onclick = () => { this.hide(); this.onMergeColumns?.(); };
                 this.panel.appendChild(mergeBtn);
 
+                const joinBtn = document.createElement('button');
+                joinBtn.innerHTML = '<i>J</i>oin CSV';
+                joinBtn.className = 'filter-add left-floated';
+                joinBtn.onclick = () => { this.hide(); this.onJoinCSV?.(); };
+                this.panel.appendChild(joinBtn);
+
                 const auditBtn = document.createElement('button');
                 auditBtn.innerHTML = '<i>P</i>erform audit';
                 auditBtn.className = 'filter-add left-floated';
@@ -1186,6 +1331,7 @@
                 this.generateDialog = new GenerateDialog(container);
                 this.replaceDialog = new ReplaceDialog(container);
                 this.mergeDialog = new MergeColumnsDialog(container);
+                this.joinCsvDialog = new JoinCsvDialog(container);
                 this.auditDialog = new AuditDialog(container);
 
                 this.columnSelector.onChange = hiddenColumns => {
@@ -1207,6 +1353,10 @@
                 this.columnSelector.onMergeColumns = () => {
                     this.textEditor.hide();
                     this.mergeDialog.show();
+                };
+                this.columnSelector.onJoinCSV = () => {
+                    this.textEditor.hide();
+                    this.joinCsvDialog.show();
                 };
                 this.columnSelector.onReplaceInFiltered = () => {
                     this.textEditor.hide();
@@ -1343,6 +1493,11 @@
                     e.preventDefault();
                     this.textEditor.hide();
                     this.mergeDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ') {
+                    e.preventDefault();
+                    this.textEditor.hide();
+                    this.joinCsvDialog.show();
                 }
                 if ((e.ctrlKey || e.metaKey) && e.code === 'KeyE') {
                     e.preventDefault();
@@ -1535,7 +1690,7 @@
             window.notxl_audit = () => app.auditDialog.show();
         })();
 
-        console.log('notxl_all(line => {...}) — все строки; notxl_filtered(...) — только видимые; notxl_audit() — аудит (Ctrl+P); app.exportCSV() — выгрузка');
+        console.log('notxl_all(line => {...}) — все строки; notxl_filtered(...) — только видимые; notxl_audit() — аудит (Ctrl+P); app.exportCSV() — выгрузка; Join CSV — Ctrl+J');
     </script>
 </body>
 </html>
