@@ -271,10 +271,6 @@ label {
     margin-top: 14px;
     color: #2196F3;
     text-decoration: underline;
-    display: none;
-}
-.dropzone-link.on {
-    display: inline-block;
 }
 .dropzone-link:hover {
     color: #fb3636;
