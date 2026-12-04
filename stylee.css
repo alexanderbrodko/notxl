@@ -271,10 +271,6 @@ label {
     margin-top: 14px;
     color: #2196F3;
     text-decoration: underline;
-    display: none;
-}
-.dropzone-link.on {
-    display: inline-block;
 }
 .dropzone-link:hover {
     color: #fb3636;
@@ -294,6 +290,26 @@ label {
 .replace-dialog .merge-dialog-content {
     max-height: 90vh;
     overflow-y: auto;
+}
+.join-csv-dialog .join-csv-text {
+    height: 240px;
+    resize: vertical;
+}
+.join-csv-dialog label {
+    display: block;
+    margin-top: 6px;
+    font-family: monospace;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+}
+.merge-button.dlg-danger {
+    background: #e33;
+    color: #fff;
+}
+.merge-button.dlg-danger:disabled {
+    background: #ccc;
+    color: #888;
 }
 .generate-dialog .merge-dialog-content {
     max-height: 90vh;
