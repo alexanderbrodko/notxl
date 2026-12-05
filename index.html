@@ -1179,6 +1179,8 @@
                     }
                     if (wrongFmt) { alert('Supported file formats: .csv, .tbl, .md'); return; }
                     this.showProgress();
+                    this.fileName = file.name.substring(0, file.name.lastIndexOf('.'));
+                    this.fileExt = file.name.replace(this.fileName + '.', '');
                     setTimeout(() => this.readFile(file), 300);
                 });
             }
@@ -1469,7 +1471,9 @@
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'notxl-export.csv';
+                const name = this.dropzone.fileName || 'notxl-export';
+                const ext = 'csv';
+                link.download = name + '.' + ext;
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
