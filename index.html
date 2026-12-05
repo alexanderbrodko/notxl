@@ -1179,8 +1179,18 @@
                     }
                     if (wrongFmt) { alert('Supported file formats: .csv, .tbl, .md'); return; }
                     this.showProgress();
-                    this.fileName = file.name.substring(0, file.name.lastIndexOf('.'));
-                    this.fileExt = file.name.replace(this.fileName + '.', '');
+                    
+                    const dotPos = file.name.lastIndexOf('.');
+                    let fname = dotPos !== -1 ? file.name.substring(0, dotPos) : file.name;
+                    const bracketPos = fname.lastIndexOf('(');
+                    if (bracketPos !== -1) {
+                        fname = fname.substring(0, bracketPos);
+                    }
+                    const fext = dotPos !== -1 ? file.name.substring(dotPos + 1) : '';
+
+                    this.fileName = fname.trim();
+                    this.fileExt = fext.trim();
+                    
                     setTimeout(() => this.readFile(file), 300);
                 });
             }
