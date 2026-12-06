@@ -642,6 +642,7 @@
                     if (srcName !== undefined) app.columnSelector.hidden.delete(srcName);
                     app.docId++;
                 }
+                app.normalizeLines();
                 app.filterList.invalidate();
                 app.filterList.refilter();
                 app.saveState();
@@ -777,6 +778,7 @@
                 if (trim) app.lines.splice(1 + p.srcRows, app.lines.length - 1 - p.srcRows);
 
                 app.docId++;
+                app.normalizeLines();
                 app.filterList.invalidate();
                 app.filterList.refilter();
                 app.saveState();
@@ -1196,7 +1198,7 @@
             }
             showSavedLink(on) {
                 this.savedAvailable = !!on;
-                this.savedCont.style.display = this.savedAvailable ? 'block' : none;
+                this.savedCont.style.display = this.savedAvailable ? 'block' : 'none';
             }
             readFile(file) {
                 const reader = new FileReader();
@@ -1214,7 +1216,7 @@
             reset() {
                 this.progressBar.style.display = 'none';
                 this.textDiv.style.display = 'block';
-                this.savedCont.display = this.savedAvailable ? 'block' : none;
+                this.savedCont.style.display = this.savedAvailable ? 'block' : 'none';
             }
             completeProgress(data) {
                 this.updateProgress(100);
@@ -1382,6 +1384,7 @@
                         while (row.length <= c.j) row.push('');
                         row[c.j] = c.value;
                     }
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.saveState();
@@ -1397,12 +1400,14 @@
                         while (row.length <= c.col) row.push('');
                         row[c.col] = c.value;
                     }
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.saveState();
                 };
                 this.textEditor.onHistorySplice = (at, removeCount, insertRows) => {
                     this.lines.splice(at, removeCount, ...insertRows.map(r => r.slice()));
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.saveState();
@@ -1427,6 +1432,7 @@
                         while (this.lines[lineN].length <= colN) this.lines[lineN].push('');
                     }
                     this.lines[lineN][colN] = content;
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.saveState();
@@ -1446,6 +1452,7 @@
                     this.lines = text.trim().startsWith('|')
                         ? CSVParser.parseTable(text)
                         : CSVParser.parseCSV(text);
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.saveState();
@@ -1462,6 +1469,7 @@
                     if (!saved) { this.dropzone.showSavedLink(false); return; }
                     this.docId++;
                     this.lines = saved;
+                    this.normalizeLines();
                     this.filterList.invalidate();
                     this.filterList.refilter();
                     this.dropzone.hide();
@@ -1577,6 +1585,7 @@
                         }
                     }
                 }
+                this.normalizeLines();
                 this.filterList.invalidate();
                 this.filterList.refilter();
                 this.saveState();
@@ -1607,6 +1616,41 @@
                 }
                 this.columnSelector.setColumns(lines[0]);
                 return true;
+            }
+
+            normalizeLines() {
+                if (!this.lines || !this.lines.length) return;
+                let maxCols = 0;
+                for (const row of this.lines) {
+                    if (row && row.length > maxCols) maxCols = row.length;
+                }
+                if (maxCols === 0) return;
+
+                while (this.lines[0].length < maxCols) {
+                    this.lines[0].push('');
+                }
+
+                const usedNames = new Set(this.lines[0].map(h => String(h).trim()).filter(Boolean));
+                let untitledCounter = 1;
+                for (let j = 0; j < maxCols; j++) {
+                    if (!String(this.lines[0][j] ?? '').trim()) {
+                        let name;
+                        do {
+                            name = `Untitled ${untitledCounter++}`;
+                        } while (usedNames.has(name));
+                        this.lines[0][j] = name;
+                        usedNames.add(name);
+                    }
+                }
+
+                for (let i = 1; i < this.lines.length; i++) {
+                    const row = this.lines[i];
+                    if (row) {
+                        while (row.length < maxCols) row.push('');
+                    } else {
+                        this.lines[i] = new Array(maxCols).fill('');
+                    }
+                }
             }
 
             saveState() {
@@ -1693,6 +1737,7 @@
 
                 app.lines = newLines;
                 app.docId++;
+                app.normalizeLines();
                 app.filterList.invalidate();
                 app.filterList.refilter();
                 app.saveState();

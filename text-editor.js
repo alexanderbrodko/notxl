@@ -381,7 +381,11 @@ class TextEditor {
         });
     }
 
-    captureEdit(beforeText, afterText, inputType) {
+        captureEdit(beforeText, afterText, inputType) {
+        // Снимаем новое положение курсора ДО перезаписи textarea.value,
+        // иначе после перерисовки карет отпрыгнет назад.
+        this.captureSelection();
+
         const parsed = this.parseWindow(afterText);
         const start = this.windowStart;
         const oldCount = Math.min(this.windowCount, Math.max(0, this.rows.length - start));
@@ -435,20 +439,21 @@ class TextEditor {
         }
         this.rows.splice(start, oldCount, ...afterRows);
 
-        const lens = afterRows.map(r => this.measureRow(r));
-        this.lineLens.splice(start, oldCount, ...lens);
-        this.linePrefix = new Array(this.lineLens.length + 1);
-        this.linePrefix[0] = 0;
-        for (let i = 0; i < this.lineLens.length; i++)
-            this.linePrefix[i + 1] = this.linePrefix[i] + this.lineLens[i] + 1;
-        this.maxChars = Math.max(this.maxChars, ...lens);
-
-        for (const row of afterRows) {
-            for (let c = 0; c < row.length; c++) {
-                if (this.hiddenColumns[c]) continue;
-                this.widths[c] = Math.max(this.widths[c] || 1, this.displayLength(row[c]));
+        // ИСПРАВЛЕНИЕ 1: Если было удаление текста или колонок, пересчитываем ширины
+        // по всему документу, чтобы они могли корректно уменьшаться.
+        const needsFullRecalc = structural || (afterText.length < beforeText.length);
+        if (needsFullRecalc) {
+            this.calculateWidthsFromRows();
+        } else {
+            for (const row of afterRows) {
+                for (let c = 0; c < row.length; c++) {
+                    if (this.hiddenColumns[c]) continue;
+                    this.widths[c] = Math.max(this.widths[c] || 1, this.displayLength(row[c]));
+                }
             }
         }
+        this.rebuildLineIndex();
+
         this.dirty = true;
         const now = performance.now();
         const prev = this.history[this.history.length - 1];
@@ -469,9 +474,9 @@ class TextEditor {
         }
         this.lastHistoryTime = now;
         this.redoHistory.length = 0;
-        this.windowCount = afterRows.length;
-        this.textarea.style.height = Math.max(1, this.windowCount) * this.lineHeight + 'px';
-        this.updateGeometry();
+        
+        // ИСПРАВЛЕНИЕ 2: Применяем новые ширины и длины строк к окну немедленно
+        this.renderWindow(this.windowStart, true);
     }
 
     undo() {
@@ -857,7 +862,8 @@ class TextEditor {
                 full[col] = oldRow ? (oldRow[col] ?? '') : '';
                 continue;
             }
-            const newDisplay = String(visibleCells[vi++] ?? '');
+            // ИСПРАВЛЕНИЕ 3: Защита от появления строки "undefined" при схлопывании колонок
+            const newDisplay = vi < visibleCells.length ? String(visibleCells[vi++]) : '';
             const oldRaw = oldRow ? String(oldRow[col] ?? '') : '';
             if (oldRow && newDisplay === this.unquoteValue(oldRaw).trim()) {
                 full[col] = oldRaw;
