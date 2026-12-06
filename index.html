@@ -100,6 +100,7 @@
                         <textarea class="merge-textarea generate-prompt" spellcheck="false"
                             placeholder="Our product is %Product%. Country of origin is %Country%. It is %Description%. Come up with a slogan for it.&#10;&#10;Write ONLY the slogan, without formatting."></textarea>
                         <div class="generate-columns"></div>
+                        <div class="generate-presets"></div>
                         <div class="generate-row">
                             <span class="generate-label">Output:</span>
                             <input class="generate-input generate-output" placeholder="new column name" spellcheck="false">
@@ -127,13 +128,21 @@
                 this.key = this.q('.generate-key');
                 this.prompt = this.q('.generate-prompt');
                 this.output = this.q('.generate-output');
+                // Запоминаем последнее поле, в котором находился курсор: при клике
+                // по кнопке столбца браузер сначала снимает с него фокус.
+                this.lastActiveField = this.prompt;
+                this.prompt.addEventListener('focus', () => { this.lastActiveField = this.prompt; });
+                this.output.addEventListener('focus', () => { this.lastActiveField = this.output; });
                 this.columnsDiv = this.q('.generate-columns');
+                this.presetsDiv = this.q('.generate-presets');
+                this.presets = [];
                 this.overwrite = this.q('.generate-overwrite');
                 this.think = this.q('.generate-think');
                 this.temp = this.q('.generate-temp');
 
                 this.dialog.addEventListener('input', e => {
                     this.scheduleUpdate(80);
+                    if (e.target === this.prompt) this.renderPresets();
                     const serverField = e.target === this.ip || e.target === this.port || e.target === this.key;
                     if (serverField || this.probeState !== 'ok') this.scheduleProbe();
                 });
@@ -153,6 +162,7 @@
                 this.onPrimary = () => this.start();
 
                 this.loadSettings();
+                this.loadPresets();
                 this.update();
             }
 
@@ -172,6 +182,7 @@
                 this.updateColumns();
                 this.update();
             }
+            
             updateColumns() {
                 this.columnsDiv.innerHTML = '';
                 this.columnsDiv.style.display = this.columns.length ? 'flex' : 'none';
@@ -184,14 +195,108 @@
                     this.columnsDiv.appendChild(chip);
                 }
             }
+
             insertPlaceholder(name) {
-                const ta = this.prompt, token = '%' + name + '%';
-                const start = ta.selectionStart ?? ta.value.length;
-                const end = ta.selectionEnd ?? start;
-                ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
-                ta.selectionStart = ta.selectionEnd = start + token.length;
-                ta.focus();
+                const field = this.lastActiveField || this.prompt;
+                const start = field.selectionStart ?? field.value.length;
+                const end = field.selectionEnd ?? start;
+
+                if (field === this.output) {
+                    field.value = name; // Полная замена содержимого
+                } else {
+                    field.value = field.value.slice(0, start) + '%' + name + '%' + field.value.slice(end);
+                }
+
+                field.focus();
+                field.selectionStart = field.selectionEnd = start + (field === this.output ? name.length : 3); // Учитываем длину вставляемой строки
+
+                if (field === this.prompt) this.renderPresets();
                 this.update();
+            }
+
+            profileName(prompt) {
+                return String(prompt || '')
+                    .replace(/%[^%]*%/g, '')
+                    .replace(/\s+/g, ' ')
+                    .trim()
+                    .slice(0, 20);
+            }
+
+            profileLabel(prompt) {
+                const lines = String(prompt || '')
+                    .replace(/%[^%]*%/g, '')
+                    .split(/\r?\n/)
+                    .map(line => line.trim())
+                    .filter(Boolean);
+                const label = lines.join('↵').replace(/\s+/g, ' ');
+                return label.length > 58 ? label.slice(0, 55) + '...' : label;
+            }
+
+            renderPresets() {
+                this.presetsDiv.replaceChildren();
+                const currentName = this.profileName(this.prompt.value);
+                for (const preset of this.presets) {
+                    if (!preset || !preset.name || preset.name === currentName) continue;
+
+                    const link = document.createElement('a');
+                    link.href = '#';
+                    link.className = 'generate-preset';
+                    link.textContent = this.profileLabel(preset.prompt) || preset.name;
+                    link.title = preset.prompt || preset.name;
+                    link.addEventListener('click', e => {
+                        e.preventDefault();
+                        this.applyPreset(preset);
+                    });
+                    this.presetsDiv.appendChild(link);
+                }
+                this.presetsDiv.style.display = this.presetsDiv.childElementCount ? 'flex' : 'none';
+            }
+
+            applyPreset(preset) {
+                this.ip.value = preset.ip || '';
+                this.port.value = preset.port || '';
+                this.key.value = preset.key || '';
+                this.savedModel = preset.model || '';
+                this.model.value = preset.model || '';
+                this.prompt.value = preset.prompt || '';
+                this.output.value = preset.output || '';
+                this.renderPresets();
+                this.probeState = 'checking';
+                this.probeMsg = '';
+                this.update();
+                this.probe();
+            }
+
+            loadPresets() {
+                try {
+                    const stored = JSON.parse(localStorage.getItem('notxl-generate-presets') || '[]');
+                    this.presets = Array.isArray(stored) ? stored.slice(0, 3) : [];
+                } catch (e) {
+                    this.presets = [];
+                }
+                this.renderPresets();
+            }
+
+            savePreset() {
+                const name = this.profileName(this.prompt.value);
+                if (!name) return;
+
+                const preset = {
+                    name,
+                    ip: this.ip.value,
+                    port: this.port.value,
+                    model: this.model.value,
+                    key: this.key.value,
+                    prompt: this.prompt.value,
+                    output: this.output.value
+                };
+
+                // Обновляем профиль с тем же именем и поднимаем его наверх.
+                this.presets = [preset, ...this.presets.filter(p => p?.name !== name)].slice(0, 3);
+                try {
+                    localStorage.setItem('notxl-generate-presets', JSON.stringify(this.presets));
+                } catch (e) {}
+                this.renderPresets();
             }
 
             baseUrl() {
@@ -371,6 +476,7 @@
 
                 const rowsToGenerate = plan.rows.slice();
                 this.saveSettings();
+                this.savePreset();
                 this.stopped = false;
                 this.running = true;
                 this.update();
