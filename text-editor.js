@@ -267,28 +267,63 @@ class TextEditor {
     }
 
     escapeCell(value) {
-        return String(value ?? '').replace(/\\/g, '\\\\')
-            .replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n');
+        // Сначала сохраняем буквальные символы ↵ через временный маркер.
+        const literalArrow = '\uE000';
+
+        return String(value ?? '')
+            .replace(/↵/g, literalArrow)
+            // CSV содержит буквальные два символа \ и n — превращаем их в ↵.
+            .replace(/\\n/g, '↵')
+            // Экранируем обратные слеши и разделители.
+            .replace(/\\/g, '\\\\')
+            .replace(/\|/g, '\\|')
+            // Настоящие переносы тоже отображаем как ↵.
+            .replace(/\r\n?|\n/g, '↵')
+            // Возвращаем буквальный ↵ в экранированном виде.
+            .replace(/\uE000/g, '\\↵');
     }
 
     splitPipeRow(line) {
         let s = String(line).replace(/\r/g, '').trim();
+
         if (s.startsWith('|')) s = s.slice(1);
-        if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+        if (s.endsWith('|') && !s.endsWith('\\|')) {
+            s = s.slice(0, -1);
+        }
+
         const cells = [];
         let cell = '';
+
         for (let i = 0; i < s.length; i++) {
             const ch = s[i];
+
             if (ch === '\\' && i + 1 < s.length) {
                 const next = s[++i];
-                if (next === '|') cell += '|';
-                else if (next === '\\') cell += '\\';
-                else if (next === 'n') cell += '\n';
-                else cell += '\\' + next;
+
+                if (next === '|') {
+                    cell += '|';
+                } else if (next === '\\') {
+                    cell += '\\';
+                } else if (next === '↵') {
+                    // Буквальный символ ↵, а не перенос.
+                    cell += '↵';
+                } else if (next === 'n') {
+                    // Совместимость со старым форматом.
+                    cell += '\n';
+                } else {
+                    cell += '\\' + next;
+                }
+            } else if (ch === '↵') {
+                // Отображаемый символ переноса превращаем в настоящий LF.
+                cell += '\n';
             } else if (ch === '|') {
-                cells.push(cell.trim()); cell = '';
-            } else cell += ch;
+                cells.push(cell.trim());
+                cell = '';
+            } else {
+                cell += ch;
+            }
         }
+
         cells.push(cell.trim());
         return cells;
     }
@@ -826,7 +861,11 @@ class TextEditor {
             }
         }
 
-        if (e.key === 'Tab') {
+        if (e.key === 'Enter' && e.shiftKey && !mod && !e.altKey) {
+            // Перенос внутри ячейки.
+            e.preventDefault();
+            this.insertAtCaret('↵');
+        } else if (e.key === 'Tab') {
             e.preventDefault();
             const before = this.textarea.value;
             this.beforeInputSel = this.docSelection();

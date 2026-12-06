@@ -493,7 +493,8 @@
                     for (const i of rowsToGenerate) {
                         if (this.stopped) break;
                         const prompt = template.replace(/%([\p{L}\p{N}_][\p{L}\p{N}_ ]*)%/gu,
-                            (m, name) => String(lines[i][colIndex[name.trim()]] ?? ''));
+                            (m, name) => String(lines[i][colIndex[name.trim()]] ?? '')
+                                .replace(/\\n/g, '\n'));
                         const answer = await this.request(prompt);
                         this.onGenerateCell?.(i, output, this.formatCell(answer));
                         progress++;
