@@ -481,11 +481,6 @@
                 this.running = true;
                 this.update();
                 this.hide();
-                const ed = app.textEditor;
-                if (ed?.isOpen()) {
-                    ed.textarea.focus({ preventScroll: true });
-                    ed.restoreSelection();
-                }
 
                 const total = rowsToGenerate.length;
                 let progress = 0, error = null;
@@ -1338,7 +1333,7 @@
                 this.hidden = new Set();
                 this.onChange = null;
 
-                const button = document.createElement('button');
+                const button = document.createElement('div');
                 button.innerHTML = '≡';
                 button.className = 'select-columns-button';
 
@@ -1423,11 +1418,21 @@
             getHiddenColumns() {
                 return this.columns.map(name => this.hidden.has(name));
             }
+            
             setColumns(columns) {
-                this.columns = columns || [];
+                columns = columns || [];
+
+                const changed = columns.length !== this.columns.length ||
+                    columns.some((name, i) => name !== this.columns[i]);
+
+                if (!changed) return;
+
+                this.columns = columns.slice();
                 this.updatePanel();
-                if (this.onChange) this.onChange(this.getHiddenColumns());
+
+                this.onChange?.(this.getHiddenColumns());
             }
+
             toggleColumnByIndex(idx) {
                 if (idx < 0 || idx >= this.columns.length) return;
                 const name = this.columns[idx];
