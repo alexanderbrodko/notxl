@@ -444,3 +444,37 @@ select.generate-input {
 .sel-badge.on {
     opacity: 1;
 }
+.column-header {
+    position: sticky;
+    top: 0;
+    height: 0;
+    z-index: 5;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+.column-header.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+.column-header-inner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    white-space: pre;
+    background: #fff;
+    border-bottom: 1px solid;
+}
+.column-header-cell {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    box-sizing: border-box;
+    color: #363b43;
+    cursor: pointer;
+    user-select: none;
+}

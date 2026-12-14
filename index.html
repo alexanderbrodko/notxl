@@ -61,10 +61,12 @@
                 this.dialog.style.display = 'flex';
                 this.onShow?.();
                 setTimeout(() => this.q(this.opts.focus)?.focus(), 100);
+                app.columnHeader.sync();
             }
             hide() {
                 this.dialog.style.display = 'none';
                 this.onHide?.();
+                app.columnHeader.sync();
             }
 
             rows() {
@@ -1596,6 +1598,97 @@
             }
         }
 
+        class ColumnHeader {
+            constructor(app) {
+                this.app = app;
+                this.el = document.createElement('div');
+                this.el.className = 'column-header';
+                this.inner = document.createElement('div');
+                this.inner.className = 'column-header-inner';
+                this.el.appendChild(this.inner);
+                const sc = app.scrollContainer;
+                sc.scrollContainer.insertBefore(this.el, sc.virtualArea);
+                this.sig = ''; this.rowH = 24;
+                this._ctx = document.createElement('canvas').getContext('2d');
+                window.addEventListener('resize', () => this.sync());
+            }
+
+            sync() {
+                const app = this.app, sc = app.scrollContainer.scrollContainer, ed = app.textEditor;
+                const show = ed.isOpen() && app.lines.length > 1 && sc.scrollTop > this.rowH - 1;
+                this.el.classList.toggle('visible', show);
+                if (!show) return;
+                const hidden = app.tableView.hiddenColumns || [];
+                const sig = app.docId + '|' + hidden.join('') + '|' + (app.lines[0] || []).join('\u0001') + '|' + app.tableView.widths.join(',');
+                if (sig !== this.sig && this.build()) this.sig = sig;
+                // overlay-полоса плавает поверх контента — оставляем под неё зазор
+                const overlay = sc.scrollHeight > sc.clientHeight && sc.offsetWidth - sc.clientWidth < 4;
+                this.inner.style.width = Math.max(0, sc.scrollWidth - (overlay ? 12 : 0)) + 'px';
+                this.inner.style.height = this.rowH + 'px';
+            }
+
+            sampleRow() {
+                const va = this.app.scrollContainer.virtualArea;
+                for (const c of va.children) {
+                    const t = c.textContent;
+                    if (t && t.trim() && !t.includes('\n')) {
+                        let el = c;
+                        while (el.children.length === 1 && el.textContent === el.firstElementChild.textContent) el = el.firstElementChild;
+                        return el;
+                    }
+                }
+                return null;
+            }
+
+            build() {
+                const app = this.app, va = app.scrollContainer.virtualArea;
+                const hidden = app.tableView.hiddenColumns || [];
+                const cols = (app.lines[0] || []).map((h, j) => ({ j, name: String(h) })).filter(c => !hidden[c.j]);
+                const rowEl = this.sampleRow();
+                const baseEl = rowEl || va.firstElementChild || va;
+                const cs = getComputedStyle(baseEl);
+                this.rowH = (rowEl && rowEl.offsetHeight) || parseFloat(cs.lineHeight) || Math.round(parseFloat(cs.fontSize) * 1.2) || 24;
+                this.inner.style.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+                this.inner.style.lineHeight = this.rowH + 'px';
+                this._ctx.font = this.inner.style.font;
+                let chW = this._ctx.measureText('0'.repeat(50)).width / 50 + (parseFloat(cs.letterSpacing) || 0);
+                if (!chW) chW = parseFloat(cs.fontSize) * 0.6;
+                this.inner.style.marginLeft = (baseEl.getBoundingClientRect().left - this.el.getBoundingClientRect().left
+                    + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0)) + 'px';
+
+                const n = cols.length, segs = [];
+                let x = 2;
+                for (let k = 0; k < n; k++) { const w = Math.max(1, app.tableView.widths[cols[k].j] || 1); segs.push([x, x + w]); x += w + 3; }
+                const text = rowEl ? rowEl.textContent : ((va.textContent || '').split('\n').find(l => l.trim()) || '');
+                const pipes = [];
+                for (let i = 0; i < text.length; i++) {
+                    if (text[i] === '\\') { i++; continue; }
+                    if (text[i] === '|') pipes.push(i);
+                }
+                if (pipes.length === n + 1) {
+                    for (let k = 0; k < n; k++) segs[k] = [pipes[k] + 1, pipes[k + 1]];
+                } else if (n > 1 && pipes.length === n - 1) {
+                    for (let k = 0; k < n; k++) segs[k] = [k ? pipes[k - 1] + 1 : 0, k < n - 1 ? pipes[k] : text.length];
+                }
+                const esc = s => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n');
+                this.inner.replaceChildren();
+                cols.forEach((c, k) => {
+                    const [a, b] = segs[k], len = b - a;
+                    let lead = 0; while (a + lead < b && text[a + lead] === ' ') lead++;
+                    lead = Math.min(lead, Math.max(0, len - 1));
+                    const span = document.createElement('span');
+                    span.className = 'column-header-cell';
+                    span.textContent = esc(c.name);
+                    span.title = c.name + ' — click to filter';
+                    span.style.left = (a + lead) * chW + 'px';
+                    span.style.width = Math.max(1, len - lead) * chW + 'px';
+                    span.onclick = () => app.filterList.toggleFilter(c.name + ':');
+                    this.inner.appendChild(span);
+                });
+                return true;
+            }
+        }
+
         class CSVApp {
             constructor(container = document.body) {
                 this.docId = 0;
@@ -1611,6 +1704,7 @@
                 this.mergeDialog = new MergeColumnsDialog(container);
                 this.joinCsvDialog = new JoinCsvDialog(container);
                 this.auditDialog = new AuditDialog(container);
+                this.columnHeader = new ColumnHeader(this);
 
                 this.autosave = new FileAutosave(this);
                 this.autosave.init();
@@ -1624,6 +1718,8 @@
                         this.textEditor.widths = this.tableView.widths.slice();
                         this.textEditor.renderWindow(this.textEditor.windowStart, true);
                     }
+
+                    this.columnHeader.sync();
                 };
 
                 this.columnSelector.onVisibilityChange = () => {
@@ -1659,7 +1755,11 @@
                     this.saveState();
                 };
 
-                this.scrollContainer.onScroll = () => this.textEditor.scheduleWindowCheck();
+                this.scrollContainer.onScroll = () => {
+                    this.textEditor.scheduleWindowCheck();
+                    this.columnHeader.sync();
+                };
+
                 this.textEditor.onEditorChange = changes => this.applyTextChanges(changes);
 
                 this.textEditor.onHistoryWrite = cells => {
@@ -1911,6 +2011,7 @@
                     ed.docId = this.docId;
                 }
                 this.columnSelector.setColumns(lines[0]);
+                this.columnHeader.sync();
                 return true;
             }
 
