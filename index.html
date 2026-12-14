@@ -1556,7 +1556,6 @@
                         (await this.handle.queryPermission({ mode: 'readwrite' })) === 'granted')
                         this.active = true;
                 } catch (e) { this.handle = null; }
-                this.render();
             }
             // debounce + maxwait: при потоке ячеек каждые 200 мс чистый debounce никогда не сработает
             schedule(ms = 2000) {
