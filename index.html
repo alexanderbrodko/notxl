@@ -1209,6 +1209,19 @@
             invalidate() {
                 this._hay = null;
                 this._hayLines = null;
+                this._cols = null;
+                this._colsLines = null;
+            }
+            getCol(lines, j) {
+                if (!this._cols || this._colsLines !== lines) { this._cols = {}; this._colsLines = lines; }
+                let col = this._cols[j];
+                if (!col) {
+                    col = new Array(lines.length);
+                    for (let i = 1; i < lines.length; i++)
+                        col[i] = '|' + String(lines[i]?.[j] ?? '').toLowerCase() + '|';
+                    this._cols[j] = col;
+                }
+                return col;
             }
             parseParts(filterStr) {
                 return String(filterStr || '').split('*').map(p => p.toLowerCase()).filter(p => p !== '');
@@ -1256,11 +1269,12 @@
                     if (parts.length || scoped.length) or.push({ parts, scoped });
                 }
                 if (!or.length) return null;
+                const hay = or.some(t => t.parts.length) ? this.getHay(lines) : null;
+                for (const t of or) for (const s of t.scoped) s.col = this.getCol(lines, s.j);
                 return i => or.some(t => {
-                    const row = lines[i] || [];
                     for (const s of t.scoped)
-                        if (!this.matchParts('|' + String(row[s.j] ?? '').toLowerCase() + '|', s.parts)) return false;
-                    return !t.parts.length || this.matchParts(this.getHay(lines)[i], t.parts);
+                        if (!this.matchParts(s.col[i], s.parts)) return false;
+                    return !t.parts.length || this.matchParts(hay[i], t.parts);
                 });
             }
 
@@ -1291,17 +1305,25 @@
             draw() {
                 let count = 0;
                 for (const row of this.lines) count = Math.max(count, row?.length || 0);
-                this.widths = Array(count).fill(1);
+                const widths = Array(count).fill(1);
+                const hidden = this.hiddenColumns;
                 for (const row of this.lines) {
                     if (!row) continue;
                     for (let c = 0; c < row.length; c++) {
-                        if (this.hiddenColumns[c]) continue;
-                        let value = String(row[c] ?? '');
-                        const displayLength = value.replace(/\\/g, '\\\\')
-                            .replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '\\n').length;
-                        this.widths[c] = Math.max(this.widths[c], displayLength);
+                        if (hidden[c]) continue;
+                        const v = String(row[c] ?? '');
+                        let len = v.length;
+                        for (let i = 0; i < v.length; i++) {
+                            const ch = v.charCodeAt(i);
+                            if (ch === 92 || ch === 124 || ch === 10) len++;    // \  |  \n
+                            else if (ch === 13) {                               // \r
+                                if (v.charCodeAt(i + 1) === 10) i++; else len++;
+                            }
+                        }
+                        if (len > widths[c]) widths[c] = len;
                     }
                 }
+                this.widths = widths;
             }
         }
 
