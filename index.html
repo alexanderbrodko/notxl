@@ -1235,19 +1235,39 @@
                 }
                 return true;
             }
-            matcher(filterStr) {
-                const or = String(filterStr || '').split('\n')
-                    .map(l => this.parseParts(l)).filter(p => p.length);
+            matcher(filterStr, lines) {
+                const header = (lines?.[0] || []).map(h => String(h).trim().toLowerCase());
+                const names = [...new Set(header.filter(Boolean))].sort((a, b) => b.length - a.length);
+                const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const re = names.length ? new RegExp('(^|[\\s|])(' + names.map(esc).join('|') + '):', 'g') : null;
+                const or = [];
+                for (const raw of String(filterStr || '').split('\n')) {
+                    const s = raw.toLowerCase();
+                    const tok = []; let m;
+                    if (re) { re.lastIndex = 0; while ((m = re.exec(s))) tok.push({ j: header.indexOf(m[2]), at: m.index + m[1].length, after: re.lastIndex }); }
+                    const scoped = [];
+                    for (let i = 0; i < tok.length; i++) {
+                        const pat = s.slice(tok[i].after, i + 1 < tok.length ? tok[i + 1].at : s.length).trim().replace(/^\|+/, '');
+                        if (pat) scoped.push({ j: tok[i].j, parts: this.parseParts('|' + pat) });
+                    }
+                    const parts = this.parseParts(tok.length ? s.slice(0, tok[0].at).trim() : s);
+                    if (parts.length || scoped.length) or.push({ parts, scoped });
+                }
                 if (!or.length) return null;
-                return s => or.some(parts => this.matchParts(s, parts));
+                return i => or.some(t => {
+                    const row = lines[i] || [];
+                    for (const s of t.scoped)
+                        if (!this.matchParts('|' + String(row[s.j] ?? '').toLowerCase() + '|', s.parts)) return false;
+                    return !t.parts.length || this.matchParts(this.getHay(lines)[i], t.parts);
+                });
             }
+
             applyWildcardFilter(lines, filterStr) {
-                const test = this.matcher(filterStr);
+                const test = this.matcher(filterStr, lines);
                 const newTable = [lines[0] || []], indexMap = [0];
                 if (!test) return { lines: newTable, indexMap: null };
-                const hay = this.getHay(lines);
                 for (let i = 1; i < lines.length; i++)
-                    if (test(hay[i])) { newTable.push(lines[i]); indexMap.push(i); }
+                    if (test(i)) { newTable.push(lines[i]); indexMap.push(i); }
                 return { lines: newTable, indexMap };
             }
             onGenerationStart() {
