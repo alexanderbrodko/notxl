@@ -387,7 +387,7 @@
                     ],
                     stream: false,
                     temperature: parseFloat(this.temp.value),
-                    reasoning_effort: this.think.checked ? 'high' : 'none',
+                    reasoning_effort: this.think.checked ? 'low' : 'none',
                     chat_template_kwargs: {
                         enable_thinking: this.think.checked
                     }
@@ -407,11 +407,14 @@
 
             formatCell(text) {
                 text = String(text ?? '').trim();
-                text = text.replace(/[\r\n]+/g, '\\n');
+                text = text.replace(/[\r\n\u2028\u2029]+/g, '\\n');
                 text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');
                 text = text.replace(/\*(.*?)\*/g, '$1');
                 text = text.replace(/[*`#]/g, '');
                 text = text.replace(/^["'«»„“”]+|["'«»„“”]+$/g, '').trim();
+                if (text.indexOf('\n') !== -1) {
+                    throw 'has \\n'
+                }
                 return text;
             }
 
@@ -1444,6 +1447,83 @@
             }
         }
 
+        class FileAutosave {
+            constructor(app) {
+                this.app = app;
+                this.handle = null; this.active = false;
+                this.savedAt = null; this.err = '';
+                this._busy = false; this._again = false;
+                this.db = new Promise((res, rej) => {
+                    const rq = indexedDB.open('notxl-autosave', 1);
+                    rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+                    rq.onsuccess = () => res(rq.result);
+                    rq.onerror = () => rej(rq.error);
+                });
+            }
+            async idbGet(k) {
+                const db = await this.db;
+                return new Promise((res, rej) => {
+                    const rq = db.transaction('kv').objectStore('kv').get(k);
+                    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+                });
+            }
+            async idbSet(k, v) {
+                const db = await this.db;
+                return new Promise((res, rej) => {
+                    const tx = db.transaction('kv', 'readwrite');
+                    tx.objectStore('kv').put(v, k);
+                    tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+                });
+            }
+            async init() {
+                try {
+                    this.handle = (await this.idbGet('file')) || null;
+                    if (this.handle &&
+                        (await this.handle.queryPermission({ mode: 'readwrite' })) === 'granted')
+                        this.active = true;
+                } catch (e) { this.handle = null; }
+                this.render();
+            }
+            // debounce + maxwait: при потоке ячеек каждые 200 мс чистый debounce никогда не сработает
+            schedule(ms = 2000) {
+                clearTimeout(this._t);
+                this._t = setTimeout(() => this.persist(), ms);
+                if (!this._max) this._max = setTimeout(() => this.persist(), 30000);
+            }
+            async persist() {
+                clearTimeout(this._t); clearTimeout(this._max); this._max = null;
+                if (this._busy) { this._again = true; return; }
+                this._busy = true;
+                try {
+                    const lines = this.app.lines;
+                    const csv = '\uFEFF' + this.app.toCSV();
+                    const json = JSON.stringify(lines);
+                    
+                    // Дать браузеру обработать очередь событий
+                    await new Promise(r => setTimeout(r, 0));
+                    await this.idbSet('doc', lines);
+                    
+                    // Снова дать браузеру подышать перед диском
+                    await new Promise(r => setTimeout(r, 0));
+                    
+                    if (this.active && this.handle) {
+                        try {
+                            const w = await this.handle.createWritable();
+                            await w.write(csv);
+                            await w.close();
+                            this.savedAt = new Date(); this.err = '';
+                        } catch (e) {
+                            this.err = String(e);
+                            if (e.name === 'NotAllowedError') this.active = false;
+                        }
+                    }
+                } catch (e) { this.err = String(e); }
+                this._busy = false;
+                this.render();
+                if (this._again) { this._again = false; this.schedule(300); }
+            }
+        }
+
         class CSVApp {
             constructor(container = document.body) {
                 this.docId = 0;
@@ -1459,6 +1539,11 @@
                 this.mergeDialog = new MergeColumnsDialog(container);
                 this.joinCsvDialog = new JoinCsvDialog(container);
                 this.auditDialog = new AuditDialog(container);
+
+                this.autosave = new FileAutosave(this);
+                this.autosave.init();
+                document.addEventListener('visibilitychange', () => { if (document.hidden) this.autosave.persist(); });
+                window.addEventListener('pagehide', () => this.autosave.persist());
 
                 this.columnSelector.onChange = hiddenColumns => {
                     this.tableView.hiddenColumns = this.textEditor.hiddenColumns = hiddenColumns;
@@ -1544,19 +1629,20 @@
                         while (this.lines[lineN].length <= colN) this.lines[lineN].push('');
                     }
                     this.lines[lineN][colN] = content;
-                    this.normalizeLines();
-                    this.filterList.invalidate();
-                    this.filterList.refilter();
-                    this.saveState();
+                    if (!this._genT) this._genT = setTimeout(() => this.commitGen(), 500);
                 };
                 this.generateDialog.onGenerateProgress = (total, current) => {
                     this.filterList.onGenerationProgress(total, current);
                 };
                 this.generateDialog.onServerError = err => {
+                    this.commitGen();
                     alert('Server error: ' + (err?.message || err));
                     this.filterList.onGenerationFinish();
                 };
-                this.generateDialog.onGenerateStop = () => this.filterList.onGenerationFinish();
+                this.generateDialog.onGenerateStop = () => {
+                    this.commitGen();
+                    this.filterList.onGenerationFinish();
+                };
 
                 this.dropzone.onDrop = text => {
                     this.docId++;
@@ -1576,9 +1662,9 @@
                 });
                 document.addEventListener('keydown', e => this.handleKeyDown(e));
 
-                this.dropzone.onLoadSaved = () => {
-                    const saved = this.loadState();
-                    if (!saved) { this.dropzone.showSavedLink(false); return; }
+                this.dropzone.onLoadSaved = async () => {
+                    const saved = await this.autosave.idbGet('doc').catch(() => null);
+                    if (!saved || !saved.length) { this.dropzone.showSavedLink(false); return; }
                     this.docId++;
                     this.lines = saved;
                     this.normalizeLines();
@@ -1586,32 +1672,45 @@
                     this.filterList.refilter();
                     this.dropzone.hide();
                 };
-                this.dropzone.showSavedLink(!!this.loadState());
+                (async () => {
+                    const has = await this.autosave.idbGet('doc').catch(() => null);
+                    this.dropzone.showSavedLink(!!(has && has.length));
+                })();
+            }
+
+            commitGen() {
+                clearTimeout(this._genT); this._genT = null;
+                this.normalizeLines();
+                this.filterList.invalidate();
+                this.filterList.refilter();
+                this.saveState();
+            }
+
+            toCSV() {
+                const csvCell = value => {
+                    let text = String(value ?? '');
+
+                    // Экранируем кавычки, переносы строк и точку с запятой
+                    if (/[",\r\n;]/.test(text)) {
+                        text = '"' + text.replace(/"/g, '""').replace(/\r\n/g, ' ').replace(/;/g, '\\;') + '"';
+                    }
+
+                    return text;
+                };
+
+                return this.lines.map(row => row.map(csvCell).join(',')).join('\r\n');
             }
 
             exportCSV() {
                 if (this.textEditor?.dirty && this.textEditor.applyChanges() === false) return;
                 if (!this.lines || !this.lines.length) return;
-                
-                const csvCell = value => {
-                    let text = String(value ?? '');
-                    
-                    // Экранируем кавычки, переносы строк и точку с запятой
-                    if (/[",\r\n;]/.test(text)) {
-                        text = '"' + text.replace(/"/g, '""').replace(/\r\n/g, ' ').replace(/;/g, '\\;') + '"';
-                    }
-                    
-                    return text;
-                };
 
-                const csv = this.lines.map(row => row.map(csvCell).join(',')).join('\r\n');
-                const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+                const blob = new Blob(['\uFEFF', this.toCSV()], { type: 'text/csv;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
                 const name = this.dropzone.fileName || 'notxl-export';
-                const ext = 'csv';
-                link.download = name + '.' + ext;
+                link.download = name + '.csv';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
@@ -1655,6 +1754,11 @@
                     e.preventDefault();
                     this.textEditor.hide();
                     this.auditDialog.show();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+                    e.preventDefault();
+                    if (this.textEditor?.dirty && this.textEditor.applyChanges() === false) return;
+                    this.autosave.click();
                 }
                 if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) {
                     e.preventDefault();
@@ -1773,19 +1877,7 @@
                 }
             }
 
-            saveState() {
-                try { localStorage.setItem('notxl-doc', JSON.stringify(this.lines)); } catch (e) {}
-            }
-            clearState() { try { localStorage.removeItem('notxl-doc'); } catch (e) {} }
-            loadState() {
-                try {
-                    const s = localStorage.getItem('notxl-doc');
-                    if (!s) return null;
-                    const lines = JSON.parse(s);
-                    if (Array.isArray(lines) && lines.length) return lines;
-                } catch (e) {}
-                return null;
-            }
+            saveState() { this.autosave?.schedule(); }
         }
 
         let app = new CSVApp(document.querySelector('.main-container'));
