@@ -539,9 +539,10 @@
                         <div class="generate-action">Find any line of this:</div>
                         <textarea class="merge-textarea replace-textarea replace-find" rows="4" spellcheck="false"
                             placeholder="apple&#10;banana&#10;cherry"></textarea>
-                        <div class="generate-action">Replace to any line of this:</div>
+                        <div class="generate-action">Replace to any line of this (%Column% — value of that column in the row):</div>
                         <textarea class="merge-textarea replace-textarea replace-with" rows="4" spellcheck="false"
-                            placeholder="fruit&#10;berry"></textarea>
+                            placeholder="fruit&#10;berry&#10;%Description%"></textarea>
+                        <div class="generate-columns replace-columns"></div>
                         <label><input type="checkbox" class="replace-case"> Case sensitive</label>
                         <label><input type="checkbox" class="replace-delete"> Add empty replacement (deletion)</label>`
                 });
@@ -550,12 +551,40 @@
                 this.repl = this.q('.replace-with');
                 this.caseBox = this.q('.replace-case');
                 this.deleteBox = this.q('.replace-delete');
+                this.columnsDiv = this.q('.replace-columns');
 
                 this.dialog.addEventListener('input', () => this.scheduleUpdate());
                 this.caseBox.addEventListener('change', () => this.update());
                 this.deleteBox.addEventListener('change', () => this.update());
                 this.onPrimary = () => this.apply();
-                this.onShow = () => this.update();
+                this.onShow = () => { this.updateColumns(); this.update(); };
+            }
+
+            updateColumns() {
+                const header = (app.lines?.[0] || []).map(h => String(h).trim());
+                this.columnsDiv.replaceChildren();
+                let shown = 0;
+                for (const name of new Set(header)) {
+                    if (!name) continue;
+                    const chip = document.createElement('button');
+                    chip.className = 'generate-column';
+                    chip.textContent = '%' + name + '%';
+                    chip.onclick = () => this.insertPlaceholder(name);
+                    this.columnsDiv.appendChild(chip);
+                    shown++;
+                }
+                this.columnsDiv.style.display = shown ? 'flex' : 'none';
+            }
+
+            insertPlaceholder(name) {
+                const field = this.repl; // плейсхолдеры работают только в поле замены
+                const start = field.selectionStart ?? field.value.length;
+                const end = field.selectionEnd ?? start;
+                const ins = '%' + name + '%';
+                field.value = field.value.slice(0, start) + ins + field.value.slice(end);
+                field.focus();
+                field.selectionStart = field.selectionEnd = start + ins.length;
+                this.update();
             }
 
             static parseFinds(text) {
@@ -570,12 +599,30 @@
                 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 return new RegExp(finds.map(esc).join('|'), caseSensitive ? 'g' : 'gi');
             }
-            static scan(lines, rows, re, variants, dry, hidden) {
+
+            static columnIndex() {
+                const m = new Map();
+                (app.lines?.[0] || []).forEach((h, j) => m.set(String(h).trim(), j));
+                return m;
+            }
+
+            static expandPlaceholders(text, row, colIndex) {
+                // Тот же шаблон %Name%, что и в GenerateDialog
+                return String(text).replace(/%([\p{L}\p{N}_][\p{L}\p{N}_ ]*)%/gu, (m, name) => {
+                    const j = colIndex.get(name.trim());
+                    if (j === undefined) return m; // неизвестная колонка — оставляем %...% как есть
+                    // переносы строк держим экранированными, как в остальных ячейках
+                    return String(row[j] ?? '').replace(/\r\n?|\n/g, '\\n');
+                });
+            }
+
+            static scan(lines, rows, re, variants, dry, hidden, colIndex) {
                 const cells = []; let hits = 0, touched = 0;
                 if (!re || !variants.length) return { cells, hits, touched };
+                const hasPh = variants.some(v => v.includes('%'));
                 for (const i of rows) {
                     const row = lines[i]; if (!row) continue;
-                    let rowHits = 0;
+                    let expanded = null, rowHits = 0; // подстановки кэшируются на строку
                     for (let j = 0; j < row.length; j++) {
                         if (hidden && hidden[j]) continue;
                         const raw = String(row[j] ?? '');
@@ -583,7 +630,11 @@
                         let n = 0;
                         const next = raw.replace(re, () => {
                             n++;
-                            return variants[(Math.random() * variants.length) | 0];
+                            if (dry) return ''; // для подсчёта совпадений подстановка не нужна
+                            if (hasPh && !expanded)
+                                expanded = variants.map(v => ReplaceDialog.expandPlaceholders(v, row, colIndex));
+                            const list = expanded || variants;
+                            return list[(Math.random() * list.length) | 0];
                         });
                         if (!n) continue;
                         hits += n; rowHits += n;
@@ -623,7 +674,8 @@
                 const variants = this.variants();
                 const re = ReplaceDialog.makeRegex(finds, this.caseBox.checked);
                 if (!re || !variants.length) return;
-                const { cells, hits } = ReplaceDialog.scan(app.lines || [], this.rows(), re, variants, false, this.hiddenColumns());
+                const { cells, hits } = ReplaceDialog.scan(app.lines || [], this.rows(), re, variants, false,
+                    this.hiddenColumns(), ReplaceDialog.columnIndex());
                 if (!cells.length) { this.update(); return; }
                 this.onReplace?.(cells);
                 this.hide();
