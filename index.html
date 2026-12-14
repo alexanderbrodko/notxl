@@ -1614,7 +1614,6 @@
                     }
                 } catch (e) { this.err = String(e); }
                 this._busy = false;
-                this.render();
                 if (this._again) { this._again = false; this.schedule(300); }
             }
         }
